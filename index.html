@@ -104,6 +104,10 @@ h2{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:1.625re
 .tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:10px 0 2px}
 .tr-who{font-size:1.0625rem;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .tr-who .arr{color:var(--accent);font-weight:700;padding-right:8px}
+.tr-iban{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:.875rem;color:var(--panel-muted)}
+.tr-iban .iban{color:var(--on-panel)}
+.tr-iban .link{color:var(--panel-muted)}
+.tr-iban .link:hover{color:var(--on-panel)}
 .bal-to{font-size:.875rem;font-weight:600}
 .bal-to span{color:var(--muted);font-weight:500}
 .tr-amt{font-family:var(--mono);font-weight:500;font-size:1.125rem;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
@@ -174,10 +178,15 @@ legend{margin-bottom:8px}
 .r-total{padding-top:14px;font-weight:500;font-size:1rem}
 
 /* People */
-.people{display:flex;flex-wrap:wrap;gap:8px}
-.person{display:inline-flex;align-items:center;gap:2px;min-height:38px;padding:0 6px 0 14px;border:1.5px solid var(--line);
-  border-radius:999px;font-weight:600;font-size:.9375rem}
-.person.plain{padding-right:14px}
+.people{display:grid}
+.prow{display:grid;gap:6px;padding:12px 0;border-top:1px solid var(--line)}
+.prow:first-child{border-top:0;padding-top:0}
+.prow-main{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px}
+.pname{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.prow-iban{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:.875rem;color:var(--muted)}
+.iban{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
+.iban-form{display:grid;gap:8px}
+.inp.mono{font-family:var(--mono)}
 .x{width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;font-size:1.125rem;line-height:1}
 .x:hover{color:var(--neg)}
 .x.armed{background:var(--neg);color:var(--paper);width:auto;padding:0 10px;font-size:.75rem;font-weight:700}
@@ -355,6 +364,25 @@ function parseCents(s){
   const c = Math.round(parseFloat(t) * 100);
   return c > 0 && c <= 100000000 ? c : null;
 }
+/* Bank account numbers: stored without spaces, shown in groups of four. */
+function cleanIban(s){ return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 34); }
+function validIban(s){
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(s)) return false;
+  if (s.slice(0, 2) === 'LT' && s.length !== 20) return false;
+  const r = s.slice(4) + s.slice(0, 4);
+  let m = 0;
+  for (const ch of r){ const n = ch >= 'A' ? ch.charCodeAt(0) - 55 : +ch; m = (n > 9 ? m * 100 + n : m * 10 + n) % 97; }
+  return m === 1;
+}
+const fmtIban = s => cleanIban(s).replace(/(.{4})(?=.)/g, '$1 ');
+function copyIbanBtn(iban){
+  const b = h('button', {type:'button', class:'link'}, 'Kopijuoti');
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(iban); toast('Sąskaitos numeris nukopijuotas.'); }
+    catch (_){ toast('Nepavyko nukopijuoti. Pažymėk numerį ir nukopijuok pats.'); }
+  });
+  return b;
+}
 let toastT = 0;
 function toast(msg){
   const t = $('#toast');
@@ -416,7 +444,7 @@ function settle(bal){
 
 /* ---------- state ---------- */
 const SAMPLE = {
-  people: [{id:'a', name:'Rasa'}, {id:'b', name:'Jonas'}, {id:'c', name:'Eglė'}, {id:'d', name:'Tomas'}, {id:'e', name:'Vida'}],
+  people: [{id:'a', name:'Rasa', iban:'LT121000011101001000'}, {id:'b', name:'Jonas', iban:'LT121000011101001000'}, {id:'c', name:'Eglė'}, {id:'d', name:'Tomas'}, {id:'e', name:'Vida'}],
   expenses: [
     {id:'1', what:'Fejerverkai', cents:12000, by:'b'},
     {id:'2', what:'Šampanas ir vaikiškas šampanas', cents:6480, by:'a'},
@@ -435,6 +463,7 @@ const state = {people:[], expenses:[], payments:[]};
 const loaded = {people:false, expenses:false, payments:false};
 const draft = {by:null, all:true, for:new Set()};
 let db = null, canWrite = null, status = 'loading', lastSummary = '';
+let editing = null, editVal = '', ibanErr = '';
 
 const at = d => (typeof d.at === 'number' ? d.at : 0);
 function sortedState(){
@@ -474,6 +503,27 @@ function removePerson(p){
   if (used){ toast(p.name + ' turi išlaidų ar pervedimų. Pirma ištrink juos.'); render(); return; }
   db.doc('people/' + p.id).delete().catch(writeFailed);
 }
+function startEdit(p){
+  if (!p) return;
+  editing = p.id; editVal = fmtIban(p.iban); ibanErr = '';
+  render();
+  const i = $('#iban-edit');
+  if (i){ i.scrollIntoView({block:'center'}); i.focus(); }
+}
+async function saveIban(p){
+  const raw = cleanIban(editVal);
+  if (raw && !validIban(raw)){
+    ibanErr = 'Numeris neatrodo teisingas. Patikrink, ar nepraleistas skaitmuo (LT sąskaita turi 20 simbolių).';
+    render(); const i = $('#iban-edit'); if (i) i.focus();
+    return;
+  }
+  try {
+    await db.doc('people/' + p.id).update({iban: raw});
+    editing = null; ibanErr = '';
+    toast(raw ? 'Sąskaita išsaugota: ' + p.name : 'Sąskaita pašalinta: ' + p.name);
+    render();
+  } catch (e){ writeFailed(e); }
+}
 async function addExpense(ev){
   ev.preventDefault();
   if (!db) return;
@@ -508,6 +558,7 @@ function markPaid(t, btn){
 
 /* ---------- render ---------- */
 function nameOf(v, id){ const p = v.people.find(p => p.id === id); return p ? p.name : 'Nežinomas'; }
+function ibanOf(v, id){ const p = v.people.find(p => p.id === id); return p ? cleanIban(p.iban) : ''; }
 function forLabel(v, e){
   if (!Array.isArray(e.for)) return 'visiems';
   const names = e.for.map(i => v.people.find(p => p.id === i)).filter(Boolean).map(p => p.name);
@@ -517,7 +568,10 @@ function summaryText(v, c, trs){
   const L = ['Naujųjų vakarėlio kasa', 'Iš viso išleista: ' + eur(c.total), ''];
   if (trs.length){
     L.push('Kas kam perveda (moka → gauna):');
-    trs.forEach(t => L.push('• ' + nameOf(v, t.from) + ' perveda → ' + nameOf(v, t.to) + ': ' + eur(t.cents)));
+    trs.forEach(t => {
+      const ib = ibanOf(v, t.to);
+      L.push('• ' + nameOf(v, t.from) + ' perveda → ' + nameOf(v, t.to) + ': ' + eur(t.cents) + (ib ? ', sąskaita ' + fmtIban(ib) : ''));
+    });
   } else L.push(v.expenses.length ? 'Visi atsiskaitę, pervesti nieko nereikia.' : 'Išlaidų dar nėra.');
   if (v.payments.length){
     L.push('', 'Jau pervesta:');
@@ -531,6 +585,7 @@ function summaryText(v, c, trs){
 }
 
 function render(){
+  const refocus = document.activeElement && document.activeElement.id === 'iban-edit';
   const allLoaded = loaded.people && loaded.expenses && loaded.payments;
   const showData = allLoaded || status === 'nodb';
   const isSample = showData && state.people.length === 0;
@@ -576,9 +631,17 @@ function render(){
       list.forEach(t => {
         const btn = h('button', {type:'button', class:'mini w'}, 'Pažymėti: pervesta');
         btn.addEventListener('click', () => markPaid(t, btn));
+        const ib = ibanOf(v, t.to), ibLine = h('span', {class:'tr-iban'});
+        if (ib) ibLine.append(h('span', {class:'iban'}, fmtIban(ib)), copyIbanBtn(ib));
+        else {
+          const addIb = h('button', {type:'button', class:'link w'}, 'Pridėti');
+          addIb.addEventListener('click', () => startEdit(v.people.find(p => p.id === t.to)));
+          ibLine.append(h('span', null, 'Sąskaita neįrašyta'), addIb);
+        }
         rows.append(h('li', {class:'tr'},
           h('span', {class:'tr-who'}, h('span', {class:'arr', 'aria-hidden':'true'}, '→'), nameOf(v, t.to)),
           h('span', {class:'tr-amt'}, eur(t.cents)),
+          ibLine,
           h('span', {class:'tr-act w'}, btn)));
       });
       trsEl.append(h('li', {class:'grp'},
@@ -637,8 +700,33 @@ function render(){
   const ppl = $('#people'); ppl.replaceChildren();
   v.people.forEach(p => {
     const x = twoStep(h('button', {type:'button', class:'x w', 'aria-label':'Pašalinti: ' + p.name}, '×'), 'Šalinti?', () => removePerson(p));
-    ppl.append(h('li', {class:'person' + (isSample || locked ? ' plain' : '')}, h('span', null, p.name), x));
+    const row = h('li', {class:'prow'}, h('div', {class:'prow-main'}, h('span', {class:'pname'}, p.name), x));
+    const ib = cleanIban(p.iban);
+    if (editing === p.id && !locked && !isSample){
+      const inp = h('input', {class:'inp mono', id:'iban-edit', maxlength:'42', placeholder:'LT00 0000 0000 0000 0000',
+        autocapitalize:'characters', spellcheck:'false', 'aria-label':'Sąskaitos numeris: ' + p.name});
+      inp.value = editVal;
+      inp.addEventListener('input', () => { editVal = inp.value; });
+      const cancel = h('button', {type:'button', class:'link'}, 'Atšaukti');
+      cancel.addEventListener('click', () => { editing = null; ibanErr = ''; render(); });
+      const form = h('form', {class:'iban-form', autocomplete:'off'},
+        h('div', {class:'inline'}, inp, h('button', {class:'btn', type:'submit'}, 'Išsaugoti')),
+        ibanErr ? h('div', {class:'err', role:'alert'}, ibanErr) : null,
+        h('div', {class:'prow-iban'}, h('span', null, 'Numerį matys visi, kas gali atidaryti šį puslapį. Tuščias laukas numerį pašalina.'), cancel));
+      form.addEventListener('submit', ev => { ev.preventDefault(); saveIban(p); });
+      row.append(form);
+    } else {
+      const line = h('div', {class:'prow-iban'});
+      const edit = h('button', {type:'button', class:'link w'}, ib ? 'Keisti' : '+ Pridėti sąskaitos numerį');
+      edit.addEventListener('click', () => startEdit(p));
+      if (ib) line.append(h('span', {class:'iban'}, fmtIban(ib)), copyIbanBtn(ib), edit);
+      else line.append(h('span', null, 'Sąskaita neįrašyta'), edit);
+      row.append(line);
+    }
+    ppl.append(row);
   });
+
+  if (refocus){ const i = $('#iban-edit'); if (i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
 
   renderChips(v, isSample);
   renderHint();
