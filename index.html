@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naujųjų vakarėlio kasa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout: one phone-width ledger column; from 940px the summary (left)
+     sits beside entry + receipt (right). Spruce ink, one mandarin accent. */
+  --bg:#EDF1EE; --paper:#FFFFFF; --ink:#14261E; --muted:#5A6C63; --line:#D3DCD6; --track:#DDE5E0;
+  --panel:#14261E; --on-panel:#F1F6F3; --panel-muted:#A9BBB2; --panel-line:#2C4338;
+  --accent:#F0791B; --on-accent:#1D1204;
+  --pos:#17794A; --neg:#A8204A;
+  --display:"Bricolage Grotesque","Arial Narrow",system-ui,sans-serif;
+  --body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"DM Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0D1813; --paper:#16261F; --ink:#E8F0EB; --muted:#93A69C; --line:#2A3C33; --track:#22332B;
+    --panel:#1F3329; --on-panel:#EAF2ED; --panel-muted:#9DB0A6; --panel-line:#34493E;
+    --accent:#FF8F2E; --on-accent:#1D1204;
+    --pos:#4FC68D; --neg:#F27095;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0D1813; --paper:#16261F; --ink:#E8F0EB; --muted:#93A69C; --line:#2A3C33; --track:#22332B;
+  --panel:#1F3329; --on-panel:#EAF2ED; --panel-muted:#9DB0A6; --panel-line:#34493E;
+  --accent:#FF8F2E; --on-accent:#1D1204;
+  --pos:#4FC68D; --neg:#F27095;
+  color-scheme:dark;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.45}
+button,input{font:inherit;color:inherit}
+h1,h2,p,ul,dl,dd,fieldset,legend{margin:0;padding:0}
+ul{list-style:none}
+fieldset{border:0;min-width:0}
+[hidden]{display:none !important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.wrap{max-width:560px;margin:0 auto;padding:0 16px 56px;display:grid;gap:22px}
+
+/* Header */
+.top{display:grid;gap:18px;padding-top:28px}
+.brand{display:flex;align-items:center;gap:14px}
+.mandarin{position:relative;flex:none;width:46px;height:46px;border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,#FFC078,var(--accent) 58%,#C25A0B)}
+.mandarin::before{content:"";position:absolute;top:-6px;left:52%;width:17px;height:10px;
+  background:var(--pos);border-radius:0 100% 0 100%;transform:rotate(-16deg)}
+h1{font-family:var(--display);font-weight:800;font-stretch:75%;font-size:clamp(2.6rem,11vw,4.25rem);
+  line-height:.9;letter-spacing:-.03em;text-wrap:balance}
+.lede{color:var(--muted);max-width:44ch}
+.sum{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px 20px;
+  border-top:2px solid var(--ink);padding-top:14px}
+.sum-label{font-size:.8125rem;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.sum-num{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:clamp(2.2rem,9vw,3.25rem);
+  line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sum-meta{font-size:.875rem;color:var(--muted);margin-top:4px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;
+  border:0;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:700;cursor:pointer}
+.btn:hover{filter:brightness(1.06)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.quiet{background:transparent;color:inherit;border:1.5px solid currentColor;font-weight:600}
+.link{background:none;border:0;padding:6px 4px;color:var(--muted);text-decoration:underline;
+  text-underline-offset:3px;cursor:pointer;font-size:.875rem}
+.link:hover{color:var(--ink)}
+.link.armed{color:var(--neg);font-weight:700}
+
+/* Notices */
+.note{border-left:4px solid var(--accent);background:var(--paper);padding:12px 14px;border-radius:0 10px 10px 0;font-size:.9375rem}
+.onboard{display:grid;gap:12px;background:var(--paper);border:2px solid var(--ink);border-radius:16px;padding:18px}
+.onboard h2{font-size:1.375rem}
+.onboard p{color:var(--muted);font-size:.9375rem}
+
+.cols{display:grid;gap:26px}
+.col{display:grid;gap:26px;align-content:start;min-width:0}
+h2{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:1.625rem;line-height:1.05;letter-spacing:-.015em}
+.sec{display:grid;gap:12px;min-width:0}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tag{font-family:var(--mono);font-size:.6875rem;letter-spacing:.1em;text-transform:uppercase;
+  border:1px dashed currentColor;border-radius:4px;padding:2px 6px;color:var(--muted)}
+.empty{color:var(--muted);font-size:.9375rem}
+
+/* Who pays whom: the one loud block */
+.panel{background:var(--panel);color:var(--on-panel);border-radius:18px;padding:20px 18px;display:grid;gap:14px}
+.panel .tag,.panel .empty{color:var(--panel-muted)}
+.trs{display:grid}
+.tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:12px 0;border-top:1px solid var(--panel-line)}
+.tr:first-child{border-top:0;padding-top:0}
+.tr-who{font-size:1.0625rem;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.tr-who .arr{color:var(--accent);font-weight:700;padding:0 4px}
+.tr-amt{font-family:var(--mono);font-weight:500;font-size:1.125rem;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.tr-act{grid-column:1/-1;display:flex;justify-content:flex-end}
+.mini{min-height:36px;padding:0 14px;border-radius:9px;border:1.5px solid var(--panel-muted);background:transparent;
+  color:var(--on-panel);font-weight:600;font-size:.875rem;cursor:pointer}
+.mini:hover{border-color:var(--accent);color:var(--accent)}
+.done{border-top:1px dashed var(--panel-line);padding-top:12px;display:grid;gap:6px;font-size:.875rem;color:var(--panel-muted)}
+.done li{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.done .link{color:var(--panel-muted)}
+.done .link:hover{color:var(--on-panel)}
+.panel-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.copybox{width:100%;min-height:150px;border-radius:10px;border:1px solid var(--panel-line);background:transparent;
+  color:var(--on-panel);font-family:var(--mono);font-size:.8125rem;padding:10px}
+
+/* Balances */
+.bals{display:grid;gap:16px}
+.bal{display:grid;gap:6px}
+.bal-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.bal-name{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.bal-amt{font-family:var(--mono);font-size:.9375rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bal-amt.pos{color:var(--pos)} .bal-amt.neg{color:var(--neg)} .bal-amt.zero{color:var(--muted)}
+.dv{position:relative;height:10px;background:var(--track);border-radius:5px}
+.dv::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1.5px;background:var(--muted)}
+.dv i{position:absolute;top:0;bottom:0;min-width:3px}
+.dv i.pos{left:50%;background:var(--pos);border-radius:0 5px 5px 0}
+.dv i.neg{right:50%;background:var(--neg);border-radius:5px 0 0 5px}
+.bal-sub{font-size:.8125rem;color:var(--muted)}
+.axis{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted)}
+
+/* Add expense */
+.card{background:var(--paper);border-radius:18px;padding:20px 18px;display:grid;gap:16px;border:1px solid var(--line)}
+.field{display:grid;gap:6px;min-width:0}
+.field>label,legend{font-size:.8125rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+legend{margin-bottom:8px}
+.row2{display:grid;grid-template-columns:1fr 124px;gap:12px}
+.inp{width:100%;min-height:46px;padding:0 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);font-size:1rem}
+.inp:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+.inp.num{font-family:var(--mono);text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative;cursor:pointer}
+.chip input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.chip span{display:inline-flex;align-items:center;min-height:38px;padding:0 14px;border:1.5px solid var(--line);
+  border-radius:999px;background:var(--bg);font-weight:600;font-size:.9375rem;overflow-wrap:anywhere}
+.chip input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.chip input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.check{display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.hint{font-size:.875rem;color:var(--muted);min-height:1.3em;font-variant-numeric:tabular-nums}
+.err{font-size:.875rem;color:var(--neg);font-weight:600}
+.inline{display:flex;gap:8px}
+.inline .inp{flex:1;min-width:0}
+
+/* Receipt */
+.receipt-wrap{filter:drop-shadow(0 1px 0 var(--line)) drop-shadow(0 6px 14px rgba(0,0,0,.06))}
+.receipt{background:var(--paper);padding:18px 18px 28px;font-family:var(--mono);font-size:.875rem;
+  -webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%;
+          mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%}
+.r-head,.r-total{display:flex;justify-content:space-between;gap:12px;letter-spacing:.08em;text-transform:uppercase}
+.r-head{color:var(--muted);font-size:.75rem;padding-bottom:12px;border-bottom:1px dashed var(--line)}
+.r-row{padding:12px 0;border-bottom:1px dashed var(--line);display:grid;gap:2px}
+.r-main{display:flex;align-items:baseline;gap:8px}
+.r-what{font-family:var(--body);font-weight:700;font-size:1rem;min-width:0;overflow-wrap:anywhere}
+.r-dots{flex:1;min-width:16px;border-bottom:2px dotted var(--line);transform:translateY(-4px)}
+.r-amt{white-space:nowrap;font-weight:500;font-size:1rem;font-variant-numeric:tabular-nums}
+.r-sub{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--muted);font-family:var(--body);font-size:.8125rem}
+.r-sub>span{min-width:0;overflow-wrap:anywhere}
+.r-total{padding-top:14px;font-weight:500;font-size:1rem}
+
+/* People */
+.people{display:flex;flex-wrap:wrap;gap:8px}
+.person{display:inline-flex;align-items:center;gap:2px;min-height:38px;padding:0 6px 0 14px;border:1.5px solid var(--line);
+  border-radius:999px;font-weight:600;font-size:.9375rem}
+.person.plain{padding-right:14px}
+.x{width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;font-size:1.125rem;line-height:1}
+.x:hover{color:var(--neg)}
+.x.armed{background:var(--neg);color:var(--paper);width:auto;padding:0 10px;font-size:.75rem;font-weight:700}
+
+.toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,20px);max-width:min(92vw,440px);
+  background:var(--ink);color:var(--paper);padding:11px 16px;border-radius:12px;font-size:.9375rem;font-weight:600;
+  opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:10}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+.nowrite .w{display:none !important}
+
+@media (min-width:940px){
+  .wrap{max-width:1040px;padding-bottom:72px}
+  .cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px}
+}
+@media (max-width:380px){ .row2{grid-template-columns:1fr} .inp.num{text-align:left} }
+@media (prefers-reduced-motion:reduce){ .toast{transition:none} html{scroll-behavior:auto} }
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <span class="mandarin" aria-hidden="true"></span>
+      <h1>Naujųjų kasa</h1>
+    </div>
+    <p class="lede">Kaimynų vakarėlio išlaidos vienoje vietoje: kas ką pirko ir kas kam galiausiai perveda.</p>
+    <div class="sum">
+      <div>
+        <div class="sum-label">Iš viso išleista</div>
+        <div class="sum-num" id="sum-num">0,00 €</div>
+        <div class="sum-meta" id="sum-meta"></div>
+      </div>
+      <button type="button" class="btn w" id="jump-add">+ Pridėti išlaidą</button>
+    </div>
+  </header>
+
+  <div id="notice" class="note" role="status" hidden></div>
+
+  <section id="onboard" class="onboard" hidden>
+    <h2>Pradėk nuo kaimynų</h2>
+    <p>Įrašyk visus, kas dalinsis išlaidas, po vieną vardą. Žemiau kol kas rodomas pavyzdys, jis dings pridėjus pirmą žmogų.</p>
+    <form id="onb-form" class="inline" autocomplete="off">
+      <input class="inp" id="onb-name" maxlength="30" placeholder="Vardas, pvz. Rasa" aria-label="Kaimyno vardas">
+      <button class="btn" type="submit">Pridėti</button>
+    </form>
+  </section>
+
+  <div class="cols" id="cols" hidden>
+    <div class="col">
+
+      <section class="panel" aria-labelledby="h-tr">
+        <div class="sec-head">
+          <h2 id="h-tr">Kas kam perveda</h2>
+          <span class="tag" data-sample hidden>Pavyzdys</span>
+        </div>
+        <ul class="trs" id="trs"></ul>
+        <ul class="done" id="done" hidden></ul>
+        <div class="panel-foot">
+          <button type="button" class="btn quiet" id="copy">Kopijuoti suvestinę</button>
+        </div>
+        <textarea class="copybox" id="copybox" aria-label="Suvestinės tekstas" readonly hidden></textarea>
+      </section>
+
+      <section class="sec" aria-labelledby="h-bal">
+        <div class="sec-head">
+          <h2 id="h-bal">Balansas</h2>
+          <span class="tag" data-sample hidden>Pavyzdys</span>
+        </div>
+        <div class="axis" aria-hidden="true"><span>← turi pervesti</span><span>atgauna →</span></div>
+        <ul class="bals" id="bals"></ul>
+      </section>
+
+    </div>
+    <div class="col">
+
+      <section class="card w" id="add" aria-labelledby="h-add">
+        <h2 id="h-add">Nauja išlaida</h2>
+        <form id="add-form" autocomplete="off" novalidate>
+          <div style="display:grid;gap:16px">
+            <fieldset>
+              <legend>Kas mokėjo?</legend>
+              <div class="chips" id="by-chips"></div>
+            </fieldset>
+            <div class="row2">
+              <div class="field">
+                <label for="f-what">Už ką?</label>
+                <input class="inp" id="f-what" maxlength="60" placeholder="pvz. fejerverkai">
+              </div>
+              <div class="field">
+                <label for="f-amount">Suma, €</label>
+                <input class="inp num" id="f-amount" inputmode="decimal" maxlength="10" placeholder="0,00">
+              </div>
+            </div>
+            <fieldset>
+              <legend>Kam dalinam?</legend>
+              <label class="check" for="f-all"><input type="checkbox" id="f-all" checked> Visiems po lygiai</label>
+              <div class="chips" id="for-chips" style="margin-top:10px" hidden></div>
+            </fieldset>
+            <div class="hint" id="f-hint"></div>
+            <div class="err" id="f-err" role="alert" hidden></div>
+            <button class="btn" type="submit" id="f-submit">Pridėti išlaidą</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="sec" aria-labelledby="h-exp">
+        <div class="sec-head">
+          <h2 id="h-exp">Išlaidos</h2>
+          <span class="tag" data-sample hidden>Pavyzdys</span>
+        </div>
+        <div class="receipt-wrap">
+          <div class="receipt">
+            <div class="r-head"><span>Kvitas</span><span id="r-count"></span></div>
+            <ul id="r-rows"></ul>
+            <div class="r-total"><span>Iš viso</span><span id="r-total"></span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" aria-labelledby="h-ppl">
+        <div class="sec-head">
+          <h2 id="h-ppl">Kaimynai</h2>
+          <span class="tag" data-sample hidden>Pavyzdys</span>
+        </div>
+        <ul class="people" id="people"></ul>
+        <form id="p-form" class="inline w" autocomplete="off">
+          <input class="inp" id="p-name" maxlength="30" placeholder="Dar vienas vardas" aria-label="Kaimyno vardas">
+          <button class="btn" type="submit">Pridėti</button>
+        </form>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+function h(tag, attrs){
+  const el = document.createElement(tag);
+  if (attrs) for (const k in attrs){
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.slice(0,2) === 'on') el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  for (let i = 2; i < arguments.length; i++){
+    const kid = arguments[i];
+    if (kid == null || kid === false) continue;
+    if (Array.isArray(kid)) kid.forEach(k => k != null && k !== false && el.append(k.nodeType ? k : document.createTextNode(String(k))));
+    else el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const EUR = new Intl.NumberFormat('lt-LT', {style:'currency', currency:'EUR'});
+const eur = c => EUR.format(c / 100);
+function plural(n, one, few, many){
+  const d = n % 10, dd = n % 100;
+  if (d === 1 && dd !== 11) return one;
+  if (d >= 2 && (dd < 10 || dd >= 20)) return few;
+  return many;
+}
+function parseCents(s){
+  const t = String(s).replace(/[\s€]/g, '').replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const c = Math.round(parseFloat(t) * 100);
+  return c > 0 && c <= 100000000 ? c : null;
+}
+let toastT = 0;
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('on'), 3200);
+}
+/* Two-step destructive button: first click arms it, second runs. */
+function twoStep(btn, armedText, run){
+  let armed = false, t = 0;
+  const idle = btn.textContent;
+  btn.addEventListener('click', () => {
+    if (!armed){
+      armed = true; btn.classList.add('armed'); btn.textContent = armedText;
+      t = setTimeout(() => { armed = false; btn.classList.remove('armed'); btn.textContent = idle; }, 3500);
+    } else { clearTimeout(t); btn.disabled = true; run(); }
+  });
+  return btn;
+}
+
+/* ---------- the money logic ---------- */
+function compute(v){
+  const ids = v.people.map(p => p.id), has = new Set(ids);
+  const paid = new Map(ids.map(i => [i, 0])), share = new Map(ids.map(i => [i, 0])), bal = new Map();
+  let total = 0;
+  for (const e of v.expenses){
+    if (!has.has(e.by)) continue;
+    let part = Array.isArray(e.for) ? e.for.filter(i => has.has(i)) : ids;
+    if (!part.length) part = ids;
+    part = part.slice().sort();
+    const base = Math.floor(e.cents / part.length), rem = e.cents - base * part.length;
+    total += e.cents;
+    paid.set(e.by, paid.get(e.by) + e.cents);
+    part.forEach((p, i) => share.set(p, share.get(p) + base + (i < rem ? 1 : 0)));
+  }
+  ids.forEach(i => bal.set(i, paid.get(i) - share.get(i)));
+  for (const p of v.payments){
+    if (!has.has(p.from) || !has.has(p.to)) continue;
+    bal.set(p.from, bal.get(p.from) + p.cents);
+    bal.set(p.to, bal.get(p.to) - p.cents);
+  }
+  return {total, paid, share, bal};
+}
+/* Fewest-ish transfers: biggest debtor pays biggest creditor until all are square. */
+function settle(bal){
+  const debt = [], cred = [], out = [];
+  bal.forEach((b, id) => { if (b < 0) debt.push({id, amt:-b}); else if (b > 0) cred.push({id, amt:b}); });
+  const byAmt = (a, b) => b.amt - a.amt || (a.id < b.id ? -1 : 1);
+  while (debt.length && cred.length){
+    debt.sort(byAmt); cred.sort(byAmt);
+    const d = debt[0], c = cred[0], x = Math.min(d.amt, c.amt);
+    out.push({from:d.id, to:c.id, cents:x});
+    d.amt -= x; c.amt -= x;
+    if (!d.amt) debt.shift();
+    if (!c.amt) cred.shift();
+  }
+  return out;
+}
+
+/* ---------- state ---------- */
+const SAMPLE = {
+  people: [{id:'a', name:'Rasa'}, {id:'b', name:'Jonas'}, {id:'c', name:'Eglė'}, {id:'d', name:'Tomas'}, {id:'e', name:'Vida'}],
+  expenses: [
+    {id:'1', what:'Fejerverkai', cents:12000, by:'b'},
+    {id:'2', what:'Šampanas ir vaikiškas šampanas', cents:6480, by:'a'},
+    {id:'3', what:'Mišrainė, silkė, mandarinai', cents:9350, by:'c'},
+    {id:'4', what:'Bengališkos ugnelės ir girliandos', cents:2390, by:'a'},
+    {id:'5', what:'Taksi namo', cents:1800, by:'d', for:['d', 'e']}
+  ],
+  payments: []
+};
+const VALID = {
+  people: d => typeof d.name === 'string' && d.name.trim() !== '',
+  expenses: d => typeof d.what === 'string' && typeof d.by === 'string' && Number.isInteger(d.cents) && d.cents > 0,
+  payments: d => typeof d.from === 'string' && typeof d.to === 'string' && Number.isInteger(d.cents) && d.cents > 0
+};
+const state = {people:[], expenses:[], payments:[]};
+const loaded = {people:false, expenses:false, payments:false};
+const draft = {by:null, all:true, for:new Set()};
+let db = null, canWrite = null, status = 'loading', lastSummary = '';
+
+const at = d => (typeof d.at === 'number' ? d.at : 0);
+function sortedState(){
+  return {
+    people: state.people.slice().sort((a, b) => at(a) - at(b) || (a.id < b.id ? -1 : 1)),
+    expenses: state.expenses.slice().sort((a, b) => at(b) - at(a) || (a.id < b.id ? -1 : 1)),
+    payments: state.payments.slice().sort((a, b) => at(b) - at(a) || (a.id < b.id ? -1 : 1))
+  };
+}
+
+/* ---------- writes ---------- */
+function writeFailed(e){
+  const code = e && e.code;
+  if (code === 'invalid_argument' && canWrite !== true){
+    canWrite = false; render();
+    toast('Čia gali tik peržiūrėti. Įrašus veda puslapio savininkas.');
+  } else if (code === 'quota_exceeded') toast('Saugykla pilna. Ištrink nereikalingus įrašus.');
+  else if (code === 'revoked' || code === 'not_granted') toast('Prieiga prie duomenų nutrūko. Atidaryk puslapį iš naujo.');
+  else toast('Nepavyko išsaugoti. Pabandyk dar kartą.');
+}
+async function addPerson(input){
+  if (!db) return;
+  const name = input.value.trim().replace(/\s+/g, ' ').slice(0, 30);
+  if (!name){ input.focus(); return; }
+  if (state.people.some(p => p.name.toLocaleLowerCase('lt') === name.toLocaleLowerCase('lt'))){
+    toast(name + ' jau yra sąraše.'); return;
+  }
+  input.value = '';
+  try { await db.collection('people').add({name, at: Date.now()}); }
+  catch (e){ input.value = name; writeFailed(e); return; }
+  const next = $('#p-name');
+  if (next && next.offsetParent) next.focus();
+}
+function removePerson(p){
+  const used = state.expenses.some(e => e.by === p.id || (Array.isArray(e.for) && e.for.includes(p.id)))
+            || state.payments.some(x => x.from === p.id || x.to === p.id);
+  if (used){ toast(p.name + ' turi išlaidų ar pervedimų. Pirma ištrink juos.'); render(); return; }
+  db.doc('people/' + p.id).delete().catch(writeFailed);
+}
+async function addExpense(ev){
+  ev.preventDefault();
+  if (!db) return;
+  const whatEl = $('#f-what'), amtEl = $('#f-amount'), errEl = $('#f-err'), btn = $('#f-submit');
+  const what = whatEl.value.trim().replace(/\s+/g, ' ').slice(0, 60);
+  const cents = parseCents(amtEl.value);
+  const ids = new Set(state.people.map(p => p.id));
+  const chosen = Array.from(draft.for).filter(i => ids.has(i));
+  let err = '';
+  if (!draft.by || !ids.has(draft.by)) err = 'Pasirink, kas mokėjo.';
+  else if (!what) err = 'Parašyk, už ką mokėta.';
+  else if (cents == null) err = 'Įrašyk sumą skaičiais, pvz. 24,90.';
+  else if (!draft.all && !chosen.length) err = 'Pažymėk bent vieną žmogų, kam dalinam.';
+  errEl.textContent = err; errEl.hidden = !err;
+  if (err) return;
+  const doc = {what, cents, by: draft.by, at: Date.now()};
+  if (!draft.all && chosen.length < ids.size) doc.for = chosen;
+  btn.disabled = true;
+  try {
+    await db.collection('expenses').add(doc);
+    whatEl.value = ''; amtEl.value = '';
+    renderHint(); toast('Pridėta: ' + what + ', ' + eur(cents));
+    whatEl.focus();
+  } catch (e){ writeFailed(e); }
+  finally { btn.disabled = false; }
+}
+function markPaid(t, btn){
+  btn.disabled = true;
+  db.collection('payments').add({from:t.from, to:t.to, cents:t.cents, at: Date.now()})
+    .catch(e => { btn.disabled = false; writeFailed(e); });
+}
+
+/* ---------- render ---------- */
+function nameOf(v, id){ const p = v.people.find(p => p.id === id); return p ? p.name : 'Nežinomas'; }
+function forLabel(v, e){
+  if (!Array.isArray(e.for)) return 'visiems';
+  const names = e.for.map(i => v.people.find(p => p.id === i)).filter(Boolean).map(p => p.name);
+  return names.length ? 'dalinasi: ' + names.join(', ') : 'visiems';
+}
+function summaryText(v, c, trs){
+  const L = ['Naujųjų vakarėlio kasa', 'Iš viso išleista: ' + eur(c.total), ''];
+  if (trs.length){
+    L.push('Kas kam perveda:');
+    trs.forEach(t => L.push('• ' + nameOf(v, t.from) + ' → ' + nameOf(v, t.to) + ': ' + eur(t.cents)));
+  } else L.push(v.expenses.length ? 'Visi atsiskaitę, pervesti nieko nereikia.' : 'Išlaidų dar nėra.');
+  if (v.payments.length){
+    L.push('', 'Jau pervesta:');
+    v.payments.forEach(p => L.push('• ' + nameOf(v, p.from) + ' → ' + nameOf(v, p.to) + ': ' + eur(p.cents)));
+  }
+  if (v.expenses.length){
+    L.push('', 'Išlaidos:');
+    v.expenses.forEach(e => L.push('• ' + e.what + ': ' + eur(e.cents) + ' (mokėjo ' + nameOf(v, e.by) + ', ' + forLabel(v, e) + ')'));
+  }
+  return L.join('\n');
+}
+
+function render(){
+  const allLoaded = loaded.people && loaded.expenses && loaded.payments;
+  const showData = allLoaded || status === 'nodb';
+  const isSample = showData && state.people.length === 0;
+  const locked = canWrite === false || status === 'nodb' || status === 'error' || !db;
+  const v = isSample ? SAMPLE : sortedState();
+  const c = compute(v), trs = settle(c.bal);
+
+  document.body.classList.toggle('nowrite', locked || isSample || !showData);
+  $('#cols').hidden = !showData;
+  $('#onboard').hidden = !(isSample && !locked);
+  document.querySelectorAll('[data-sample]').forEach(el => { el.hidden = !isSample; });
+
+  /* notice */
+  const note = $('#notice');
+  let msg = '';
+  if (status === 'nodb') msg = 'Duomenų saugykla dabar nepasiekiama, todėl rodomas tik pavyzdys. Prisijunk prie Claude ir atidaryk puslapį iš naujo.';
+  else if (status === 'error') msg = 'Nutrūko ryšys su duomenimis. Atidaryk puslapį iš naujo.';
+  else if (status === 'slow') msg = allLoaded ? 'Nepavyksta pasiekti naujausių duomenų. Tai, ką matai, gali būti pasenę.' : 'Duomenų kol kas nepavyksta pasiekti. Bandoma toliau.';
+  else if (!showData) msg = 'Kraunama…';
+  else if (canWrite === false) msg = isSample ? 'Kol kas nieko neįrašyta. Žemiau rodomas pavyzdys.' : 'Tu gali tik peržiūrėti. Išlaidas įrašo puslapio savininkas.';
+  note.textContent = msg; note.hidden = !msg;
+
+  /* header */
+  $('#sum-num').textContent = eur(c.total);
+  const nP = v.people.length, nE = v.expenses.length;
+  $('#sum-meta').textContent = !showData ? '' :
+    nP + ' ' + plural(nP, 'kaimynas', 'kaimynai', 'kaimynų') + ' · ' +
+    nE + ' ' + plural(nE, 'išlaida', 'išlaidos', 'išlaidų') +
+    (nP && c.total ? ' · vidutiniškai po ' + eur(Math.round(c.total / nP)) : '') +
+    (isSample ? ' (pavyzdys)' : '');
+
+  /* transfers */
+  const trsEl = $('#trs'); trsEl.replaceChildren();
+  if (!trs.length){
+    trsEl.append(h('li', {class:'empty'}, nE ? 'Visi atsiskaitę. Pervesti nieko nereikia.' : 'Kol nėra išlaidų, nėra ir ko dalintis.'));
+  } else trs.forEach(t => {
+    const btn = h('button', {type:'button', class:'mini w'}, 'Pažymėti: pervesta');
+    btn.addEventListener('click', () => markPaid(t, btn));
+    trsEl.append(h('li', {class:'tr'},
+      h('span', {class:'tr-who'}, nameOf(v, t.from), h('span', {class:'arr', 'aria-label':'perveda'}, '→'), nameOf(v, t.to)),
+      h('span', {class:'tr-amt'}, eur(t.cents)),
+      h('span', {class:'tr-act w'}, btn)));
+  });
+  const doneEl = $('#done'); doneEl.replaceChildren(); doneEl.hidden = !v.payments.length;
+  if (v.payments.length){
+    doneEl.append(h('li', null, h('strong', null, 'Jau pervesta')));
+    v.payments.forEach(p => {
+      const undo = h('button', {type:'button', class:'link w'}, 'Atšaukti');
+      undo.addEventListener('click', () => { undo.disabled = true; db.doc('payments/' + p.id).delete().catch(writeFailed); });
+      doneEl.append(h('li', null, h('span', null, nameOf(v, p.from) + ' → ' + nameOf(v, p.to) + ': ' + eur(p.cents)), undo));
+    });
+  }
+  lastSummary = summaryText(v, c, trs);
+  $('#copy').hidden = isSample || !nE;
+
+  /* balances */
+  const balsEl = $('#bals'); balsEl.replaceChildren();
+  let max = 0; c.bal.forEach(b => { max = Math.max(max, Math.abs(b)); });
+  v.people.slice().sort((a, b) => c.bal.get(b.id) - c.bal.get(a.id)).forEach(p => {
+    const b = c.bal.get(p.id), cls = b > 0 ? 'pos' : b < 0 ? 'neg' : 'zero';
+    const label = b > 0 ? 'atgauna ' + eur(b) : b < 0 ? 'turi pervesti ' + eur(-b) : 'lygu';
+    const bar = h('div', {class:'dv'});
+    if (b !== 0){ const fill = h('i', {class:cls}); fill.style.width = (Math.abs(b) / max * 50).toFixed(2) + '%'; bar.append(fill); }
+    balsEl.append(h('li', {class:'bal'},
+      h('div', {class:'bal-head'}, h('span', {class:'bal-name'}, p.name), h('span', {class:'bal-amt ' + cls}, label)),
+      bar,
+      h('div', {class:'bal-sub'}, 'sumokėjo ' + eur(c.paid.get(p.id)) + ' · dalis ' + eur(c.share.get(p.id)))));
+  });
+  if (!v.people.length) balsEl.append(h('li', {class:'empty'}, 'Dar nėra žmonių.'));
+
+  /* receipt */
+  const rows = $('#r-rows'); rows.replaceChildren();
+  $('#r-count').textContent = nE + ' ' + plural(nE, 'išlaida', 'išlaidos', 'išlaidų');
+  $('#r-total').textContent = eur(c.total);
+  if (!nE) rows.append(h('li', {class:'r-row'}, h('span', {class:'r-sub'}, h('span', null, 'Dar nieko nepirkta. Pirmą išlaidą įrašyk viršuje.'))));
+  v.expenses.forEach(e => {
+    const del = twoStep(h('button', {type:'button', class:'link w'}, 'Trinti'), 'Tikrai trinti?',
+      () => db.doc('expenses/' + e.id).delete().catch(writeFailed));
+    rows.append(h('li', {class:'r-row'},
+      h('div', {class:'r-main'}, h('span', {class:'r-what'}, e.what), h('span', {class:'r-dots', 'aria-hidden':'true'}), h('span', {class:'r-amt'}, eur(e.cents))),
+      h('div', {class:'r-sub'}, h('span', null, 'mokėjo ' + nameOf(v, e.by) + ' · ' + forLabel(v, e)), del)));
+  });
+
+  /* people */
+  const ppl = $('#people'); ppl.replaceChildren();
+  v.people.forEach(p => {
+    const x = twoStep(h('button', {type:'button', class:'x w', 'aria-label':'Pašalinti: ' + p.name}, '×'), 'Šalinti?', () => removePerson(p));
+    ppl.append(h('li', {class:'person' + (isSample || locked ? ' plain' : '')}, h('span', null, p.name), x));
+  });
+
+  renderChips(v, isSample);
+  renderHint();
+}
+
+function renderChips(v, isSample){
+  const by = $('#by-chips'), fr = $('#for-chips');
+  const ids = new Set(v.people.map(p => p.id));
+  if (isSample){ by.replaceChildren(); fr.replaceChildren(); return; }
+  if (draft.by && !ids.has(draft.by)) draft.by = null;
+  if (!draft.by && v.people.length === 1) draft.by = v.people[0].id;
+  Array.from(draft.for).forEach(i => { if (!ids.has(i)) draft.for.delete(i); });
+  by.replaceChildren(); fr.replaceChildren();
+  v.people.forEach(p => {
+    const r = h('input', {type:'radio', name:'by', id:'by-' + p.id, value:p.id});
+    r.checked = draft.by === p.id;
+    r.addEventListener('change', () => { draft.by = p.id; });
+    by.append(h('label', {class:'chip', for:'by-' + p.id}, r, h('span', null, p.name)));
+    const cb = h('input', {type:'checkbox', id:'for-' + p.id, value:p.id});
+    cb.checked = draft.for.has(p.id);
+    cb.addEventListener('change', () => { if (cb.checked) draft.for.add(p.id); else draft.for.delete(p.id); renderHint(); });
+    fr.append(h('label', {class:'chip', for:'for-' + p.id}, cb, h('span', null, p.name)));
+  });
+  $('#f-all').checked = draft.all;
+  fr.hidden = draft.all;
+}
+function renderHint(){
+  const cents = parseCents($('#f-amount').value);
+  const n = draft.all ? state.people.length : draft.for.size;
+  $('#f-hint').textContent = cents != null && n > 0
+    ? 'Po ' + eur(Math.round(cents / n)) + ' kiekvienam (' + n + ' žm.)'
+    : (!draft.all && n === 0 ? 'Pažymėk, kas dalinasi šią išlaidą.' : '');
+}
+
+/* ---------- events ---------- */
+$('#add-form').addEventListener('submit', addExpense);
+$('#p-form').addEventListener('submit', ev => { ev.preventDefault(); addPerson($('#p-name')); });
+$('#onb-form').addEventListener('submit', ev => { ev.preventDefault(); addPerson($('#onb-name')); });
+$('#f-amount').addEventListener('input', renderHint);
+$('#f-all').addEventListener('change', ev => {
+  draft.all = ev.target.checked;
+  if (!draft.all && draft.for.size === 0) state.people.forEach(p => draft.for.add(p.id));
+  render();
+});
+$('#jump-add').addEventListener('click', () => {
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('#add').scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block:'start'});
+  const first = $('#by-chips input:checked') || $('#by-chips input') || $('#f-what');
+  setTimeout(() => (draft.by ? $('#f-what') : first).focus({preventScroll:true}), reduce ? 0 : 350);
+});
+$('#copy').addEventListener('click', async () => {
+  const box = $('#copybox');
+  try {
+    await navigator.clipboard.writeText(lastSummary);
+    box.hidden = true; toast('Suvestinė nukopijuota. Įklijuok į kaimynų pokalbį.');
+  } catch (_){
+    box.value = lastSummary; box.hidden = false; box.focus(); box.select();
+    toast('Pažymėk tekstą ir nukopijuok pats.');
+  }
+});
+
+/* ---------- boot ---------- */
+async function connect(){
+  const cl = window.claude;
+  if (!cl || typeof cl.use !== 'function'){ status = 'nodb'; render(); return; }
+  const slow = setTimeout(() => { if (status === 'loading'){ status = 'slow'; render(); } }, 10000);
+  let user = null;
+  try { const r = await Promise.all([cl.use('db'), cl.use('user')]); db = r[0]; user = r[1]; }
+  catch (_){ db = null; }
+  if (!db){ clearTimeout(slow); status = 'nodb'; render(); return; }
+  try { const cw = user ? await user.can('data.write') : null; canWrite = cw === true || cw === false ? cw : null; }
+  catch (_){ canWrite = null; }
+  const names = ['people', 'expenses', 'payments'], fresh = {};
+  names.forEach(n => {
+    db.collection(n).onSnapshot(snap => {
+      state[n] = snap.docs.map(d => Object.assign({id: d.id}, d.data())).filter(VALID[n]);
+      loaded[n] = true;
+      if (!snap.metadata || !snap.metadata.fromCache) fresh[n] = true;
+      if (names.every(k => fresh[k])){ clearTimeout(slow); if (status !== 'error') status = 'ready'; }
+      render();
+    }, () => { clearTimeout(slow); status = 'error'; render(); });
+  });
+}
+function start(saved){
+  if (saved && typeof saved === 'object'){
+    if (typeof saved.what === 'string') $('#f-what').value = saved.what;
+    if (typeof saved.amount === 'string') $('#f-amount').value = saved.amount;
+    if (typeof saved.by === 'string') draft.by = saved.by;
+  }
+  render();
+  connect();
+}
+const hot = window.claude && window.claude.hot;
+if (hot && typeof hot.snapshot === 'function'){
+  hot.snapshot(() => ({what: $('#f-what').value, amount: $('#f-amount').value, by: draft.by}));
+}
+if (hot && typeof hot.ready === 'function') hot.ready(start);
+else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>
