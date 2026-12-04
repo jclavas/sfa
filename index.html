@@ -236,6 +236,16 @@ legend{margin-bottom:8px}
     </form>
   </section>
 
+  <section id="gate" class="onboard" hidden>
+    <h2>Įvesk vakarėlio kodą</h2>
+    <p>Kodą rasi kaimynų pokalbyje. Jis saugo išlaidas ir sąskaitų numerius nuo pašalinių.</p>
+    <form id="gate-form" class="inline" autocomplete="off">
+      <input class="inp" id="gate-code" maxlength="60" placeholder="Kodas" aria-label="Vakarėlio kodas">
+      <button class="btn" type="submit">Atidaryti</button>
+    </form>
+    <div class="err" id="gate-err" role="alert" hidden>Kodas netinka. Pabandyk dar kartą.</div>
+  </section>
+
   <div class="cols" id="cols" hidden>
     <div class="col">
 
@@ -464,6 +474,7 @@ const loaded = {people:false, expenses:false, payments:false};
 const draft = {by:null, all:true, for:new Set()};
 let db = null, canWrite = null, status = 'loading', lastSummary = '';
 let editing = null, editVal = '', ibanErr = '';
+let gateTried = false;
 
 const at = d => (typeof d.at === 'number' ? d.at : 0);
 function sortedState(){
@@ -480,7 +491,8 @@ function writeFailed(e){
   if (code === 'invalid_argument' && canWrite !== true){
     canWrite = false; render();
     toast('Čia gali tik peržiūrėti. Įrašus veda puslapio savininkas.');
-  } else if (code === 'quota_exceeded') toast('Saugykla pilna. Ištrink nereikalingus įrašus.');
+  } else if (code === 'needs_code'){ /* the code card is already showing */ }
+  else if (code === 'quota_exceeded') toast('Saugykla pilna. Ištrink nereikalingus įrašus.');
   else if (code === 'revoked' || code === 'not_granted') toast('Prieiga prie duomenų nutrūko. Atidaryk puslapį iš naujo.');
   else toast('Nepavyko išsaugoti. Pabandyk dar kartą.');
 }
@@ -587,21 +599,25 @@ function summaryText(v, c, trs){
 function render(){
   const refocus = document.activeElement && document.activeElement.id === 'iban-edit';
   const allLoaded = loaded.people && loaded.expenses && loaded.payments;
-  const showData = allLoaded || status === 'nodb';
+  const showData = (allLoaded || status === 'nodb' || status === 'nostore') && status !== 'needcode';
   const isSample = showData && state.people.length === 0;
-  const locked = canWrite === false || status === 'nodb' || status === 'error' || !db;
+  const locked = canWrite === false || status === 'nodb' || status === 'nostore' || status === 'error' || !db;
   const v = isSample ? SAMPLE : sortedState();
   const c = compute(v), trs = settle(c.bal);
 
   document.body.classList.toggle('nowrite', locked || isSample || !showData);
   $('#cols').hidden = !showData;
   $('#onboard').hidden = !(isSample && !locked);
+  $('#gate').hidden = status !== 'needcode';
+  $('#gate-err').hidden = !gateTried;
   document.querySelectorAll('[data-sample]').forEach(el => { el.hidden = !isSample; });
 
   /* notice */
   const note = $('#notice');
   let msg = '';
   if (status === 'nodb') msg = 'Duomenų saugykla dabar nepasiekiama, todėl rodomas tik pavyzdys. Prisijunk prie Claude ir atidaryk puslapį iš naujo.';
+  else if (status === 'nostore') msg = 'Serveryje dar neprijungta duomenų bazė, todėl rodomas tik pavyzdys.';
+  else if (status === 'needcode') msg = '';
   else if (status === 'error') msg = 'Nutrūko ryšys su duomenimis. Atidaryk puslapį iš naujo.';
   else if (status === 'slow') msg = allLoaded ? 'Nepavyksta pasiekti naujausių duomenų. Tai, ką matai, gali būti pasenę.' : 'Duomenų kol kas nepavyksta pasiekti. Bandoma toliau.';
   else if (!showData) msg = 'Kraunama…';
@@ -771,6 +787,11 @@ $('#f-all').addEventListener('change', ev => {
   if (!draft.all && draft.for.size === 0) state.people.forEach(p => draft.for.add(p.id));
   render();
 });
+$('#gate-form').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const c = $('#gate-code').value.trim();
+  if (c && db && db.setCode){ gateTried = true; db.setCode(c); }
+});
 $('#jump-add').addEventListener('click', () => {
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#add').scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block:'start'});
@@ -789,9 +810,84 @@ $('#copy').addEventListener('click', async () => {
 });
 
 /* ---------- boot ---------- */
+/* Outside Claude (e.g. on Vercel) the same page talks to /api/kasa instead of the
+   artifact database. This adapter exposes the few db calls the page uses. */
+function httpDb(url){
+  const subs = {};
+  let data = null, last = '', stopped = false, memCode = '';
+  const getCode = () => { try { return localStorage.getItem('kasa-code') || memCode; } catch (_){ return memCode; } };
+  const setStatus = s => { if (status !== s){ status = s; render(); } };
+  const snapOf = n => { const m = (data && data[n]) || {}; return {docs: Object.keys(m).map(id => ({id, data: () => m[id]})), metadata: {fromCache: false}}; };
+  async function call(method, body){
+    let r;
+    try {
+      r = await fetch(url, {method, cache: 'no-store',
+        headers: Object.assign({'x-kasa-code': encodeURIComponent(getCode())}, body ? {'content-type': 'application/json'} : {}),
+        body: body ? JSON.stringify(body) : undefined});
+    } catch (_){ throw {code: 'unavailable'}; }
+    if (r.status === 401) throw {code: 'needs_code'};
+    if (r.status === 503) throw {code: 'no_store'};
+    if (r.status === 400) throw {code: 'invalid_argument'};
+    if (r.status === 409) throw {code: 'quota_exceeded'};
+    if (!r.ok) throw {code: 'unavailable'};
+    try { return await r.json(); } catch (_){ throw {code: 'unavailable'}; }
+  }
+  function accept(next){
+    const s = JSON.stringify(next), was = status;
+    status = 'ready';
+    if (s === last){ if (was !== 'ready') render(); return; }   /* nothing changed: leave the page alone */
+    last = s; data = next;
+    Object.keys(subs).forEach(n => { const snap = snapOf(n); subs[n].forEach(f => f(snap)); });
+  }
+  function fail(e){
+    if (e.code === 'needs_code'){ status = 'needcode'; render(); }   /* always re-render: shows "wrong code" */
+    else if (e.code === 'no_store'){ stopped = true; setStatus('nostore'); }
+    else setStatus('slow');
+  }
+  async function refresh(){
+    if (stopped) return;
+    try { accept(await call('GET')); } catch (e){ fail(e); }
+  }
+  async function write(body){
+    try { const out = await call('POST', body); accept(out.state); return out; }
+    catch (e){ if (e.code === 'needs_code' || e.code === 'no_store') fail(e); throw e; }
+  }
+  return {
+    collection: n => ({
+      add: async d => ({id: (await write({op: 'add', col: n, data: d})).id}),
+      onSnapshot: next => { (subs[n] = subs[n] || []).push(next); if (data) next(snapOf(n)); return () => {}; }
+    }),
+    doc: path => { const p = path.split('/'); return {
+      delete: () => write({op: 'delete', col: p[0], id: p[1]}),
+      update: d => write({op: 'update', col: p[0], id: p[1], data: d})
+    }; },
+    setCode(c){ memCode = c; try { localStorage.setItem('kasa-code', c); } catch (_){} refresh(); },
+    start(){
+      refresh();
+      setInterval(() => { if (!document.hidden && status !== 'needcode') refresh(); }, 8000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && status !== 'needcode') refresh(); });
+    }
+  };
+}
+function subscribe(slow){
+  const names = ['people', 'expenses', 'payments'], fresh = {};
+  names.forEach(n => {
+    db.collection(n).onSnapshot(snap => {
+      state[n] = snap.docs.map(d => Object.assign({id: d.id}, d.data())).filter(VALID[n]);
+      loaded[n] = true;
+      if (!snap.metadata || !snap.metadata.fromCache) fresh[n] = true;
+      if (names.every(k => fresh[k])){ clearTimeout(slow); if (status !== 'error' && status !== 'needcode') status = 'ready'; }
+      render();
+    }, () => { clearTimeout(slow); status = 'error'; render(); });
+  });
+}
 async function connect(){
   const cl = window.claude;
-  if (!cl || typeof cl.use !== 'function'){ status = 'nodb'; render(); return; }
+  if (!cl || typeof cl.use !== 'function'){
+    db = httpDb('/api/kasa'); canWrite = true;
+    subscribe(0); db.start();
+    return;
+  }
   const slow = setTimeout(() => { if (status === 'loading'){ status = 'slow'; render(); } }, 10000);
   let user = null;
   try { const r = await Promise.all([cl.use('db'), cl.use('user')]); db = r[0]; user = r[1]; }
@@ -799,16 +895,7 @@ async function connect(){
   if (!db){ clearTimeout(slow); status = 'nodb'; render(); return; }
   try { const cw = user ? await user.can('data.write') : null; canWrite = cw === true || cw === false ? cw : null; }
   catch (_){ canWrite = null; }
-  const names = ['people', 'expenses', 'payments'], fresh = {};
-  names.forEach(n => {
-    db.collection(n).onSnapshot(snap => {
-      state[n] = snap.docs.map(d => Object.assign({id: d.id}, d.data())).filter(VALID[n]);
-      loaded[n] = true;
-      if (!snap.metadata || !snap.metadata.fromCache) fresh[n] = true;
-      if (names.every(k => fresh[k])){ clearTimeout(slow); if (status !== 'error') status = 'ready'; }
-      render();
-    }, () => { clearTimeout(slow); status = 'error'; render(); });
-  });
+  subscribe(slow);
 }
 function start(saved){
   if (saved && typeof saved === 'object'){
