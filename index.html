@@ -104,16 +104,31 @@ h2{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:1.625re
 .tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:10px 0 2px}
 .tr-who{font-size:1.0625rem;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .tr-who .arr{color:var(--accent);font-weight:700;padding-right:8px}
-.tr-iban{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:.875rem;color:var(--panel-muted)}
-.tr-iban .iban{color:var(--on-panel)}
-.tr-iban .link{color:var(--panel-muted)}
-.tr-iban .link:hover{color:var(--on-panel)}
+.panel{--row-fg:var(--on-panel);--row-muted:var(--panel-muted)}
+.tr-iban{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:.875rem;color:var(--row-muted)}
+.tr-iban .iban{color:var(--row-fg)}
+.tr-iban .link{color:var(--row-muted)}
+.tr-iban .link:hover{color:var(--row-fg)}
+/* "This is me" card: the one viewer's own to-do, above everything shared */
+.me{--row-fg:var(--ink);--row-muted:var(--muted);background:var(--paper);border:2px solid var(--accent);border-radius:18px;padding:18px;display:grid;gap:12px}
+.me h2{font-size:1.5rem}
+.me-head{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:.9375rem;color:var(--muted)}
+.me-head strong{color:var(--ink)}
+.me-hint{color:var(--muted);font-size:.9375rem}
+.me .tr{border-top:1px solid var(--line);padding:12px 0 4px}
+.me .tr:first-child{border-top:0;padding-top:0}
+.me .tr-who .arr{color:var(--accent)}
+.pick{min-height:40px;padding:0 16px;border:1.5px solid var(--line);border-radius:999px;background:var(--bg);font-weight:600;font-size:.9375rem;cursor:pointer}
+.pick:hover{border-color:var(--ink)}
+.closedbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 14px;border-left-color:var(--ink);font-weight:600}
+.closer{display:grid;gap:8px;justify-items:start}
+.r-acts{display:flex;gap:10px;flex:none}
 .bal-to{font-size:.875rem;font-weight:600}
 .bal-to span{color:var(--muted);font-weight:500}
 .tr-amt{font-family:var(--mono);font-weight:500;font-size:1.125rem;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .tr-act{grid-column:1/-1;display:flex;justify-content:flex-end}
-.mini{min-height:36px;padding:0 14px;border-radius:9px;border:1.5px solid var(--panel-muted);background:transparent;
-  color:var(--on-panel);font-weight:600;font-size:.875rem;cursor:pointer}
+.mini{min-height:36px;padding:0 14px;border-radius:9px;border:1.5px solid var(--row-muted);background:transparent;
+  color:var(--row-fg);font-weight:600;font-size:.875rem;cursor:pointer}
 .mini:hover{border-color:var(--accent);color:var(--accent)}
 .done{border-top:1px dashed var(--panel-line);padding-top:12px;display:grid;gap:6px;font-size:.875rem;color:var(--panel-muted)}
 .done li{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
@@ -197,6 +212,7 @@ legend{margin-bottom:8px}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
 .nowrite .w{display:none !important}
+.closed .wc{display:none !important}
 
 @media (min-width:940px){
   .wrap{max-width:1040px;padding-bottom:72px}
@@ -221,7 +237,7 @@ legend{margin-bottom:8px}
         <div class="sum-num" id="sum-num">0,00 €</div>
         <div class="sum-meta" id="sum-meta"></div>
       </div>
-      <button type="button" class="btn w" id="jump-add">+ Pridėti išlaidą</button>
+      <button type="button" class="btn w wc" id="jump-add">+ Pridėti išlaidą</button>
     </div>
   </header>
 
@@ -245,6 +261,13 @@ legend{margin-bottom:8px}
     </form>
     <div class="err" id="gate-err" role="alert" hidden>Kodas netinka. Pabandyk dar kartą.</div>
   </section>
+
+  <div id="closed-bar" class="note closedbar" hidden>
+    <span>Kasa uždaryta. Išlaidų ir kaimynų keisti nebegalima, liko tik atsiskaityti.</span>
+    <button type="button" class="link w" id="reopen">Atidaryti vėl</button>
+  </div>
+
+  <section id="me" class="me" aria-label="Tavo atsiskaitymas" hidden></section>
 
   <div class="cols" id="cols" hidden>
     <div class="col">
@@ -274,7 +297,7 @@ legend{margin-bottom:8px}
     </div>
     <div class="col">
 
-      <section class="card w" id="add" aria-labelledby="h-add">
+      <section class="card w wc" id="add" aria-labelledby="h-add">
         <h2 id="h-add">Nauja išlaida</h2>
         <form id="add-form" autocomplete="off" novalidate>
           <div style="display:grid;gap:16px">
@@ -300,6 +323,7 @@ legend{margin-bottom:8px}
             <div class="hint" id="f-hint"></div>
             <div class="err" id="f-err" role="alert" hidden></div>
             <button class="btn" type="submit" id="f-submit">Pridėti išlaidą</button>
+            <button type="button" class="link" id="f-cancel" hidden>Atšaukti keitimą</button>
           </div>
         </form>
       </section>
@@ -316,6 +340,10 @@ legend{margin-bottom:8px}
             <div class="r-total"><span>Iš viso</span><span id="r-total"></span></div>
           </div>
         </div>
+        <div class="closer w wc" id="closer" hidden>
+          <button type="button" class="btn quiet" id="close-btn">Uždaryti kasą</button>
+          <p class="hint">Kai visi čekiai suvesti. Uždarius išlaidų keisti nebebus galima, liks tik pervedimų žymėjimas.</p>
+        </div>
       </section>
 
       <section class="sec" aria-labelledby="h-ppl">
@@ -324,7 +352,7 @@ legend{margin-bottom:8px}
           <span class="tag" data-sample hidden>Pavyzdys</span>
         </div>
         <ul class="people" id="people"></ul>
-        <form id="p-form" class="inline w" autocomplete="off">
+        <form id="p-form" class="inline w wc" autocomplete="off">
           <input class="inp" id="p-name" maxlength="30" placeholder="Dar vienas vardas" aria-label="Kaimyno vardas">
           <button class="btn" type="submit">Pridėti</button>
         </form>
@@ -408,7 +436,10 @@ function twoStep(btn, armedText, run){
     if (!armed){
       armed = true; btn.classList.add('armed'); btn.textContent = armedText;
       t = setTimeout(() => { armed = false; btn.classList.remove('armed'); btn.textContent = idle; }, 3500);
-    } else { clearTimeout(t); btn.disabled = true; run(); }
+    } else {
+      clearTimeout(t); armed = false; btn.classList.remove('armed'); btn.textContent = idle;
+      btn.disabled = true; run(btn);
+    }
   });
   return btn;
 }
@@ -467,14 +498,20 @@ const SAMPLE = {
 const VALID = {
   people: d => typeof d.name === 'string' && d.name.trim() !== '',
   expenses: d => typeof d.what === 'string' && typeof d.by === 'string' && Number.isInteger(d.cents) && d.cents > 0,
-  payments: d => typeof d.from === 'string' && typeof d.to === 'string' && Number.isInteger(d.cents) && d.cents > 0
+  payments: d => typeof d.from === 'string' && typeof d.to === 'string' && Number.isInteger(d.cents) && d.cents > 0,
+  meta: d => !!d
 };
-const state = {people:[], expenses:[], payments:[]};
-const loaded = {people:false, expenses:false, payments:false};
+const state = {people:[], expenses:[], payments:[], meta:[]};
+const loaded = {people:false, expenses:false, payments:false, meta:false};
 const draft = {by:null, all:true, for:new Set()};
 let db = null, canWrite = null, status = 'loading', lastSummary = '';
 let editing = null, editVal = '', ibanErr = '';
 let gateTried = false;
+let editingExp = null, pickingMe = false, memMe = '';
+/* "Who am I" is this device's own convenience, never shared. */
+function getMe(){ try { return localStorage.getItem('kasa-me') || memMe; } catch (_){ return memMe; } }
+function setMe(id){ memMe = id; try { localStorage.setItem('kasa-me', id); } catch (_){} }
+const isClosed = () => state.meta.some(d => d.id === 'settings' && d.closed === true);
 
 const at = d => (typeof d.at === 'number' ? d.at : 0);
 function sortedState(){
@@ -492,6 +529,7 @@ function writeFailed(e){
     canWrite = false; render();
     toast('Čia gali tik peržiūrėti. Įrašus veda puslapio savininkas.');
   } else if (code === 'needs_code'){ /* the code card is already showing */ }
+  else if (code === 'closed') toast('Kasa uždaryta. Išlaidų keisti nebegalima.');
   else if (code === 'quota_exceeded') toast('Saugykla pilna. Ištrink nereikalingus įrašus.');
   else if (code === 'revoked' || code === 'not_granted') toast('Prieiga prie duomenų nutrūko. Atidaryk puslapį iš naujo.');
   else toast('Nepavyko išsaugoti. Pabandyk dar kartą.');
@@ -551,16 +589,66 @@ async function addExpense(ev){
   else if (!draft.all && !chosen.length) err = 'Pažymėk bent vieną žmogų, kam dalinam.';
   errEl.textContent = err; errEl.hidden = !err;
   if (err) return;
-  const doc = {what, cents, by: draft.by, at: Date.now()};
+  const cur = editingExp ? state.expenses.find(e => e.id === editingExp) : null;
+  const doc = {what, cents, by: draft.by, at: cur ? at(cur) || Date.now() : Date.now()};
   if (!draft.all && chosen.length < ids.size) doc.for = chosen;
   btn.disabled = true;
   try {
-    await db.collection('expenses').add(doc);
-    whatEl.value = ''; amtEl.value = '';
-    renderHint(); toast('Pridėta: ' + what + ', ' + eur(cents));
-    whatEl.focus();
+    if (cur){
+      await db.doc('expenses/' + cur.id).set(doc);   /* full replace, so a removed "for" really goes */
+      editingExp = null; draft.all = true; draft.for = new Set();
+      whatEl.value = ''; amtEl.value = '';
+      toast('Pakeista: ' + what + ', ' + eur(cents));
+      render();
+    } else {
+      await db.collection('expenses').add(doc);
+      whatEl.value = ''; amtEl.value = '';
+      renderHint(); toast('Pridėta: ' + what + ', ' + eur(cents));
+      whatEl.focus();
+    }
   } catch (e){ writeFailed(e); }
   finally { btn.disabled = false; }
+}
+function startExpEdit(e){
+  const ids = state.people.map(p => p.id);
+  editingExp = e.id;
+  draft.by = e.by;
+  if (Array.isArray(e.for)){ draft.all = false; draft.for = new Set(e.for.filter(i => ids.includes(i))); }
+  else { draft.all = true; draft.for = new Set(); }
+  $('#f-what').value = e.what;
+  $('#f-amount').value = (e.cents / 100).toFixed(2).replace('.', ',');
+  $('#f-err').hidden = true;
+  render();
+  $('#add').scrollIntoView({block:'start'});
+  $('#f-what').focus({preventScroll:true});
+}
+function cancelExpEdit(){
+  editingExp = null; draft.all = true; draft.for = new Set();
+  $('#f-what').value = ''; $('#f-amount').value = ''; $('#f-err').hidden = true;
+  render();
+}
+function setClosed(val, btn){
+  db.doc('meta/settings').set({closed: val, at: Date.now()})
+    .then(() => toast(val ? 'Kasa uždaryta.' : 'Kasa vėl atidaryta.'))
+    .catch(writeFailed)
+    .finally(() => { btn.disabled = false; });
+}
+/* One "pay this person" line: recipient, amount, their account, and the mark-as-paid button. */
+function transferRow(v, t){
+  const btn = h('button', {type:'button', class:'mini w'}, 'Pažymėti: pervesta');
+  btn.addEventListener('click', () => markPaid(t, btn));
+  const ib = ibanOf(v, t.to), ibLine = h('span', {class:'tr-iban'});
+  if (ib) ibLine.append(h('span', {class:'iban'}, fmtIban(ib)), copyIbanBtn(ib));
+  else {
+    const addIb = h('button', {type:'button', class:'link w'}, 'Pridėti');
+    addIb.addEventListener('click', () => startEdit(v.people.find(p => p.id === t.to)));
+    ibLine.append(h('span', null, 'Sąskaita neįrašyta'), addIb);
+  }
+  return h('li', {class:'tr'},
+    h('span', {class:'tr-who'}, h('span', {class:'arr', 'aria-hidden':'true'}, '→'), nameOf(v, t.to)),
+    h('span', {class:'tr-amt'}, eur(t.cents)),
+    ibLine,
+    h('span', {class:'tr-act w'}, btn));
 }
 function markPaid(t, btn){
   btn.disabled = true;
@@ -598,7 +686,7 @@ function summaryText(v, c, trs){
 
 function render(){
   const refocus = document.activeElement && document.activeElement.id === 'iban-edit';
-  const allLoaded = loaded.people && loaded.expenses && loaded.payments;
+  const allLoaded = loaded.people && loaded.expenses && loaded.payments && loaded.meta;
   const showData = (allLoaded || status === 'nodb' || status === 'nostore') && status !== 'needcode';
   const isEmpty = showData && state.people.length === 0;
   /* Example data only when storage cannot be reached at all; an empty ledger just asks for names. */
@@ -607,7 +695,16 @@ function render(){
   const v = isSample ? SAMPLE : sortedState();
   const c = compute(v), trs = settle(c.bal);
 
+  const closed = !isSample && showData && isClosed();
+  if (editingExp && (closed || !state.expenses.some(e => e.id === editingExp))) editingExp = null;
+  const meId = getMe(), meP = isSample ? null : v.people.find(p => p.id === meId);
+
   document.body.classList.toggle('nowrite', locked || isSample || !showData);
+  document.body.classList.toggle('closed', closed);
+  $('#closed-bar').hidden = !closed;
+  $('#h-add').textContent = editingExp ? 'Keisti išlaidą' : 'Nauja išlaida';
+  $('#f-submit').textContent = editingExp ? 'Išsaugoti pakeitimus' : 'Pridėti išlaidą';
+  $('#f-cancel').hidden = !editingExp;
   $('#cols').hidden = !showData || (isEmpty && !isSample);
   $('#onboard').hidden = !(isEmpty && !locked);
   $('#gate').hidden = status !== 'needcode';
@@ -635,6 +732,46 @@ function render(){
     (nP && c.total ? ' · vidutiniškai po ' + eur(Math.round(c.total / nP)) : '') +
     (isSample ? ' (pavyzdys)' : '');
 
+  /* my own part */
+  const meEl = $('#me'); meEl.replaceChildren();
+  meEl.hidden = isSample || !showData || !v.people.length;
+  if (!meEl.hidden){
+    if (!meP || pickingMe){
+      const chips = h('div', {class:'chips'});
+      v.people.forEach(p => {
+        const b = h('button', {type:'button', class:'pick'}, p.name);
+        b.addEventListener('click', () => { setMe(p.id); pickingMe = false; if (!editingExp) draft.by = p.id; render(); });
+        chips.append(b);
+      });
+      meEl.append(h('h2', null, 'Kas tu?'),
+        h('p', {class:'me-hint'}, 'Pasirink save ir čia matysi tik tai, kas aktualu tau. Pasirinkimą prisimins tik šis įrenginys.'),
+        chips);
+    } else {
+      const change = h('button', {type:'button', class:'link'}, 'Keisti');
+      change.addEventListener('click', () => { pickingMe = true; render(); });
+      meEl.append(h('div', {class:'me-head'}, h('span', null, 'Tu esi ', h('strong', null, meP.name)), change));
+      const out = trs.filter(t => t.from === meP.id), inc = trs.filter(t => t.to === meP.id);
+      if (out.length){
+        const sum = out.reduce((a, t) => a + t.cents, 0);
+        meEl.append(h('h2', null, 'Tau reikia pervesti' + (out.length > 1 ? ' ' + eur(sum) : '')),
+          h('ul', null, out.map(t => transferRow(v, t))));
+      } else if (inc.length){
+        const sum = inc.reduce((a, t) => a + t.cents, 0);
+        meEl.append(h('h2', null, 'Tau perves ' + eur(sum)),
+          h('ul', null, inc.map(t => h('li', {class:'tr'}, h('span', {class:'tr-who'}, nameOf(v, t.from)), h('span', {class:'tr-amt'}, eur(t.cents))))));
+        const myIb = cleanIban(meP.iban), line = h('div', {class:'tr-iban'});
+        const editIb = h('button', {type:'button', class:'link w'}, myIb ? 'Keisti' : 'Įrašyti');
+        editIb.addEventListener('click', () => startEdit(meP));
+        if (myIb) line.append(h('span', null, 'Tavo sąskaita:'), h('span', {class:'iban'}, fmtIban(myIb)), editIb);
+        else line.append(h('span', null, 'Tavo sąskaitos numeris neįrašytas, kaimynams teks klausti.'), editIb);
+        meEl.append(line);
+      } else {
+        meEl.append(h('h2', null, 'Tau nieko pervesti nereikia'),
+          h('p', {class:'me-hint'}, nE ? 'Ir tau niekas neskolingas.' : 'Išlaidų dar nėra.'));
+      }
+    }
+  }
+
   /* transfers */
   const trsEl = $('#trs'); trsEl.replaceChildren();
   if (!trs.length){
@@ -646,22 +783,7 @@ function render(){
     groups.forEach((list, from) => {
       const sum = list.reduce((s, t) => s + t.cents, 0);
       const rows = h('ul', null);
-      list.forEach(t => {
-        const btn = h('button', {type:'button', class:'mini w'}, 'Pažymėti: pervesta');
-        btn.addEventListener('click', () => markPaid(t, btn));
-        const ib = ibanOf(v, t.to), ibLine = h('span', {class:'tr-iban'});
-        if (ib) ibLine.append(h('span', {class:'iban'}, fmtIban(ib)), copyIbanBtn(ib));
-        else {
-          const addIb = h('button', {type:'button', class:'link w'}, 'Pridėti');
-          addIb.addEventListener('click', () => startEdit(v.people.find(p => p.id === t.to)));
-          ibLine.append(h('span', null, 'Sąskaita neįrašyta'), addIb);
-        }
-        rows.append(h('li', {class:'tr'},
-          h('span', {class:'tr-who'}, h('span', {class:'arr', 'aria-hidden':'true'}, '→'), nameOf(v, t.to)),
-          h('span', {class:'tr-amt'}, eur(t.cents)),
-          ibLine,
-          h('span', {class:'tr-act w'}, btn)));
-      });
+      list.forEach(t => rows.append(transferRow(v, t)));
       trsEl.append(h('li', {class:'grp'},
         h('div', {class:'grp-head'},
           h('span', {class:'grp-name'}, nameOf(v, from), h('small', null, 'perveda:')),
@@ -707,17 +829,22 @@ function render(){
   $('#r-total').textContent = eur(c.total);
   if (!nE) rows.append(h('li', {class:'r-row'}, h('span', {class:'r-sub'}, h('span', null, 'Dar nieko nepirkta. Pirmą išlaidą įrašyk viršuje.'))));
   v.expenses.forEach(e => {
-    const del = twoStep(h('button', {type:'button', class:'link w'}, 'Trinti'), 'Tikrai trinti?',
+    const del = twoStep(h('button', {type:'button', class:'link w wc'}, 'Trinti'), 'Tikrai trinti?',
       () => db.doc('expenses/' + e.id).delete().catch(writeFailed));
+    const edit = h('button', {type:'button', class:'link w wc'}, 'Keisti');
+    edit.addEventListener('click', () => startExpEdit(e));
     rows.append(h('li', {class:'r-row'},
       h('div', {class:'r-main'}, h('span', {class:'r-what'}, e.what), h('span', {class:'r-dots', 'aria-hidden':'true'}), h('span', {class:'r-amt'}, eur(e.cents))),
-      h('div', {class:'r-sub'}, h('span', null, 'mokėjo ' + nameOf(v, e.by) + ' · ' + forLabel(v, e)), del)));
+      h('div', {class:'r-sub'},
+        h('span', null, 'mokėjo ' + nameOf(v, e.by) + ' · ' + forLabel(v, e) + (editingExp === e.id ? ' · keičiama dabar' : '')),
+        h('span', {class:'r-acts'}, edit, del))));
   });
+  $('#closer').hidden = !nE;
 
   /* people */
   const ppl = $('#people'); ppl.replaceChildren();
   v.people.forEach(p => {
-    const x = twoStep(h('button', {type:'button', class:'x w', 'aria-label':'Pašalinti: ' + p.name}, '×'), 'Šalinti?', () => removePerson(p));
+    const x = twoStep(h('button', {type:'button', class:'x w wc', 'aria-label':'Pašalinti: ' + p.name}, '×'), 'Šalinti?', () => removePerson(p));
     const row = h('li', {class:'prow'}, h('div', {class:'prow-main'}, h('span', {class:'pname'}, p.name), x));
     const ib = cleanIban(p.iban);
     if (editing === p.id && !locked && !isSample){
@@ -756,6 +883,7 @@ function renderChips(v, isSample){
   if (isSample){ by.replaceChildren(); fr.replaceChildren(); return; }
   if (draft.by && !ids.has(draft.by)) draft.by = null;
   if (!draft.by && v.people.length === 1) draft.by = v.people[0].id;
+  if (!draft.by && ids.has(getMe())) draft.by = getMe();
   Array.from(draft.for).forEach(i => { if (!ids.has(i)) draft.for.delete(i); });
   by.replaceChildren(); fr.replaceChildren();
   v.people.forEach(p => {
@@ -789,6 +917,9 @@ $('#f-all').addEventListener('change', ev => {
   if (!draft.all && draft.for.size === 0) state.people.forEach(p => draft.for.add(p.id));
   render();
 });
+$('#f-cancel').addEventListener('click', cancelExpEdit);
+twoStep($('#close-btn'), 'Tikrai uždaryti?', btn => setClosed(true, btn));
+twoStep($('#reopen'), 'Tikrai atidaryti?', btn => setClosed(false, btn));
 $('#gate-form').addEventListener('submit', ev => {
   ev.preventDefault();
   const c = $('#gate-code').value.trim();
@@ -831,6 +962,7 @@ function httpDb(url){
     if (r.status === 503) throw {code: 'no_store'};
     if (r.status === 400) throw {code: 'invalid_argument'};
     if (r.status === 409) throw {code: 'quota_exceeded'};
+    if (r.status === 423){ refresh(); throw {code: 'closed'}; }
     if (!r.ok) throw {code: 'unavailable'};
     try { return await r.json(); } catch (_){ throw {code: 'unavailable'}; }
   }
@@ -861,6 +993,7 @@ function httpDb(url){
     }),
     doc: path => { const p = path.split('/'); return {
       delete: () => write({op: 'delete', col: p[0], id: p[1]}),
+      set: d => write({op: 'set', col: p[0], id: p[1], data: d}),
       update: d => write({op: 'update', col: p[0], id: p[1], data: d})
     }; },
     setCode(c){ memCode = c; try { localStorage.setItem('kasa-code', c); } catch (_){} refresh(); },
@@ -872,7 +1005,7 @@ function httpDb(url){
   };
 }
 function subscribe(slow){
-  const names = ['people', 'expenses', 'payments'], fresh = {};
+  const names = ['people', 'expenses', 'payments', 'meta'], fresh = {};
   names.forEach(n => {
     db.collection(n).onSnapshot(snap => {
       state[n] = snap.docs.map(d => Object.assign({id: d.id}, d.data())).filter(VALID[n]);

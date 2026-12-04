@@ -2,7 +2,9 @@
 //
 //   GET  /api/kasa                      -> { people, expenses, payments }
 //   POST /api/kasa {op:"add",col,data}  -> { id, state }
-//   POST /api/kasa {op:"update",col:"people",id,data}
+//   POST /api/kasa {op:"update",col:"people",id,data}        (merge)
+//   POST /api/kasa {op:"set",col:"expenses",id,data}         (replace an existing expense)
+//   POST /api/kasa {op:"set",col:"meta",id:"settings",data}  ({closed:true} locks expenses and people)
 //   POST /api/kasa {op:"delete",col,id}
 //
 // Storage: Upstash Redis over REST, one hash per collection. The env vars are
@@ -11,7 +13,7 @@
 
 const crypto = require('crypto');
 
-const COLS = ['people', 'expenses', 'payments'];
+const COLS = ['people', 'expenses', 'payments', 'meta'];
 const MAX_DOCS = 300;
 const key = col => 'kasa:' + col;
 
@@ -76,6 +78,7 @@ function clean(col, d){
     if (!isId(d.from) || !isId(d.to) || d.from === d.to || !isCents(d.cents)) return null;
     return {from: d.from, to: d.to, cents: d.cents};
   }
+  if (col === 'meta') return {closed: d.closed === true};
   return null;
 }
 
@@ -104,7 +107,16 @@ module.exports = async function handler(req, res){
     const col = b.col;
     let id = null;
 
+    /* A closed ledger still takes payments, account numbers and re-opening, nothing else. */
+    if (col === 'expenses' || (col === 'people' && b.op !== 'update')){
+      const [raw] = await redis([['HGET', key('meta'), 'settings']]);
+      let meta = null;
+      try { meta = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_){ meta = null; }
+      if (meta && meta.closed === true) return send(423, {error: 'closed'});
+    }
+
     if (b.op === 'add'){
+      if (col === 'meta') return send(400, {error: 'bad_request'});
       const doc = clean(col, b.data);
       if (!doc) return send(400, {error: 'bad_data'});
       const [count] = await redis([['HLEN', key(col)]]);
@@ -122,8 +134,20 @@ module.exports = async function handler(req, res){
       doc.at = cur.at;
       id = b.id;
       await redis([['HSET', key(col), id, JSON.stringify(doc)]]);
+    } else if (b.op === 'set'){
+      const doc = clean(col, b.data);
+      if (!doc) return send(400, {error: 'bad_data'});
+      if (col === 'meta' && b.id === 'settings') doc.at = Date.now();
+      else if (col === 'expenses' && isId(b.id)){
+        const [raw] = await redis([['HGET', key(col), b.id]]);
+        if (!raw) return send(400, {error: 'missing'});
+        const cur = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        doc.at = cur.at;
+      } else return send(400, {error: 'bad_request'});
+      id = b.id;
+      await redis([['HSET', key(col), id, JSON.stringify(doc)]]);
     } else if (b.op === 'delete'){
-      if (!isId(b.id)) return send(400, {error: 'bad_request'});
+      if (col === 'meta' || !isId(b.id)) return send(400, {error: 'bad_request'});
       id = b.id;
       await redis([['HDEL', key(col), id]]);
     } else return send(400, {error: 'bad_op'});
