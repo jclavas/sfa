@@ -94,11 +94,18 @@ h2{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:1.625re
 /* Who pays whom: the one loud block */
 .panel{background:var(--panel);color:var(--on-panel);border-radius:18px;padding:20px 18px;display:grid;gap:14px}
 .panel .tag,.panel .empty{color:var(--panel-muted)}
-.trs{display:grid}
-.tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:12px 0;border-top:1px solid var(--panel-line)}
-.tr:first-child{border-top:0;padding-top:0}
+.trs{display:grid;gap:18px}
+.grp{display:grid;gap:2px;border-top:1px solid var(--panel-line);padding-top:16px}
+.grp:first-child{border-top:0;padding-top:0}
+.grp-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.grp-name{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:1.375rem;line-height:1.1;min-width:0;overflow-wrap:anywhere}
+.grp-name small{font-family:var(--body);font-stretch:100%;font-weight:500;font-size:.9375rem;color:var(--panel-muted);padding-left:6px}
+.grp-total{font-size:.8125rem;color:var(--panel-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:10px 0 2px}
 .tr-who{font-size:1.0625rem;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.tr-who .arr{color:var(--accent);font-weight:700;padding:0 4px}
+.tr-who .arr{color:var(--accent);font-weight:700;padding-right:8px}
+.bal-to{font-size:.875rem;font-weight:600}
+.bal-to span{color:var(--muted);font-weight:500}
 .tr-amt{font-family:var(--mono);font-weight:500;font-size:1.125rem;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .tr-act{grid-column:1/-1;display:flex;justify-content:flex-end}
 .mini{min-height:36px;padding:0 14px;border-radius:9px;border:1.5px solid var(--panel-muted);background:transparent;
@@ -509,8 +516,8 @@ function forLabel(v, e){
 function summaryText(v, c, trs){
   const L = ['Naujųjų vakarėlio kasa', 'Iš viso išleista: ' + eur(c.total), ''];
   if (trs.length){
-    L.push('Kas kam perveda:');
-    trs.forEach(t => L.push('• ' + nameOf(v, t.from) + ' → ' + nameOf(v, t.to) + ': ' + eur(t.cents)));
+    L.push('Kas kam perveda (moka → gauna):');
+    trs.forEach(t => L.push('• ' + nameOf(v, t.from) + ' perveda → ' + nameOf(v, t.to) + ': ' + eur(t.cents)));
   } else L.push(v.expenses.length ? 'Visi atsiskaitę, pervesti nieko nereikia.' : 'Išlaidų dar nėra.');
   if (v.payments.length){
     L.push('', 'Jau pervesta:');
@@ -559,21 +566,35 @@ function render(){
   const trsEl = $('#trs'); trsEl.replaceChildren();
   if (!trs.length){
     trsEl.append(h('li', {class:'empty'}, nE ? 'Visi atsiskaitę. Pervesti nieko nereikia.' : 'Kol nėra išlaidų, nėra ir ko dalintis.'));
-  } else trs.forEach(t => {
-    const btn = h('button', {type:'button', class:'mini w'}, 'Pažymėti: pervesta');
-    btn.addEventListener('click', () => markPaid(t, btn));
-    trsEl.append(h('li', {class:'tr'},
-      h('span', {class:'tr-who'}, nameOf(v, t.from), h('span', {class:'arr', 'aria-label':'perveda'}, '→'), nameOf(v, t.to)),
-      h('span', {class:'tr-amt'}, eur(t.cents)),
-      h('span', {class:'tr-act w'}, btn)));
-  });
+  } else {
+    /* One block per payer: "Tomas perveda" then a line per recipient. */
+    const groups = new Map();
+    trs.forEach(t => { if (!groups.has(t.from)) groups.set(t.from, []); groups.get(t.from).push(t); });
+    groups.forEach((list, from) => {
+      const sum = list.reduce((s, t) => s + t.cents, 0);
+      const rows = h('ul', null);
+      list.forEach(t => {
+        const btn = h('button', {type:'button', class:'mini w'}, 'Pažymėti: pervesta');
+        btn.addEventListener('click', () => markPaid(t, btn));
+        rows.append(h('li', {class:'tr'},
+          h('span', {class:'tr-who'}, h('span', {class:'arr', 'aria-hidden':'true'}, '→'), nameOf(v, t.to)),
+          h('span', {class:'tr-amt'}, eur(t.cents)),
+          h('span', {class:'tr-act w'}, btn)));
+      });
+      trsEl.append(h('li', {class:'grp'},
+        h('div', {class:'grp-head'},
+          h('span', {class:'grp-name'}, nameOf(v, from), h('small', null, 'perveda:')),
+          list.length > 1 ? h('span', {class:'grp-total'}, 'iš viso ' + eur(sum)) : null),
+        rows));
+    });
+  }
   const doneEl = $('#done'); doneEl.replaceChildren(); doneEl.hidden = !v.payments.length;
   if (v.payments.length){
     doneEl.append(h('li', null, h('strong', null, 'Jau pervesta')));
     v.payments.forEach(p => {
       const undo = h('button', {type:'button', class:'link w'}, 'Atšaukti');
       undo.addEventListener('click', () => { undo.disabled = true; db.doc('payments/' + p.id).delete().catch(writeFailed); });
-      doneEl.append(h('li', null, h('span', null, nameOf(v, p.from) + ' → ' + nameOf(v, p.to) + ': ' + eur(p.cents)), undo));
+      doneEl.append(h('li', null, h('span', null, nameOf(v, p.from) + ' pervedė → ' + nameOf(v, p.to) + ': ' + eur(p.cents)), undo));
     });
   }
   lastSummary = summaryText(v, c, trs);
@@ -587,9 +608,14 @@ function render(){
     const label = b > 0 ? 'atgauna ' + eur(b) : b < 0 ? 'turi pervesti ' + eur(-b) : 'lygu';
     const bar = h('div', {class:'dv'});
     if (b !== 0){ const fill = h('i', {class:cls}); fill.style.width = (Math.abs(b) / max * 50).toFixed(2) + '%'; bar.append(fill); }
+    /* Name the other side of every transfer, so no amount is left without a person. */
+    const out = trs.filter(t => t.from === p.id).map(t => nameOf(v, t.to) + ' ' + eur(t.cents));
+    const inc = trs.filter(t => t.to === p.id).map(t => nameOf(v, t.from) + ' ' + eur(t.cents));
+    const to = out.length ? h('div', {class:'bal-to'}, h('span', null, 'Kam pervesti: '), out.join(' · '))
+             : inc.length ? h('div', {class:'bal-to'}, h('span', null, 'Kas perveda: '), inc.join(' · ')) : null;
     balsEl.append(h('li', {class:'bal'},
       h('div', {class:'bal-head'}, h('span', {class:'bal-name'}, p.name), h('span', {class:'bal-amt ' + cls}, label)),
-      bar,
+      bar, to,
       h('div', {class:'bal-sub'}, 'sumokėjo ' + eur(c.paid.get(p.id)) + ' · dalis ' + eur(c.share.get(p.id)))));
   });
   if (!v.people.length) balsEl.append(h('li', {class:'empty'}, 'Dar nėra žmonių.'));
