@@ -1,21 +1,26 @@
-// Shared ledger API for the party expense page (Vercel serverless function).
+// Shared ledger API for the expense-splitting page (Vercel serverless function).
+// Every event has its own unguessable id; whoever has the link can read and write it.
 //
-//   GET  /api/kasa                      -> { people, expenses, payments }
-//   POST /api/kasa {op:"add",col,data}  -> { id, state }
-//   POST /api/kasa {op:"update",col:"people",id,data}        (merge)
-//   POST /api/kasa {op:"set",col:"expenses",id,data}         (replace an existing expense)
-//   POST /api/kasa {op:"set",col:"meta",id:"settings",data}  ({closed:true} locks expenses and people)
-//   POST /api/kasa {op:"delete",col,id}
+//   GET  /api/kasa                               -> { needsCode, legacy? }   (home page)
+//   POST /api/kasa        {op:"create",name}     -> { id }                   (needs KASA_CODE if set)
+//   GET  /api/kasa?e=ID                          -> { people, expenses, payments, meta }
+//   POST /api/kasa?e=ID   {op:"add",col,data}    -> { id, state }
+//   POST /api/kasa?e=ID   {op:"update",col:"people",id,data}        (merge)
+//   POST /api/kasa?e=ID   {op:"set",col:"expenses",id,data}         (replace an existing expense)
+//   POST /api/kasa?e=ID   {op:"set",col:"meta",id:"settings",data}  ({closed:true} locks expenses and people)
+//   POST /api/kasa?e=ID   {op:"delete",col,id}
 //
-// Storage: Upstash Redis over REST, one hash per collection. The env vars are
+// Storage: Upstash Redis over REST, one hash per event and collection. The env vars are
 // the ones Vercel injects when an Upstash Redis store is connected to the project.
-// Optional KASA_CODE: when set, every request must carry it in x-kasa-code.
+// Optional KASA_CODE: when set, only requests carrying it in x-kasa-code may create events.
 
 const crypto = require('crypto');
 
 const COLS = ['people', 'expenses', 'payments', 'meta'];
-const MAX_DOCS = 300;
-const key = col => 'kasa:' + col;
+const MAX_DOCS = 300;      // per collection, per event
+const MAX_EVENTS = 2000;   // per deployment
+const key = (ev, col) => 'kasa:e:' + ev + ':' + col;
+const newId = bytes => crypto.randomBytes(bytes).toString('base64url');
 
 function store(){
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -35,15 +40,16 @@ async function redis(cmds){
   return out.map(o => { if (o.error) throw new Error(o.error); return o.result; });
 }
 
+const parse = raw => { try { return typeof raw === 'string' ? JSON.parse(raw) : raw || null; } catch (_){ return null; } };
 function toMap(res){
   const m = {};
-  const put = (id, raw) => { try { m[id] = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_){ /* skip unreadable row */ } };
+  const put = (id, raw) => { const d = parse(raw); if (d) m[id] = d; };
   if (Array.isArray(res)) for (let i = 0; i + 1 < res.length; i += 2) put(res[i], res[i + 1]);
   else if (res && typeof res === 'object') Object.keys(res).forEach(id => put(id, res[id]));
   return m;
 }
-async function readAll(){
-  const res = await redis(COLS.map(c => ['HGETALL', key(c)]));
+async function readAll(ev){
+  const res = await redis(COLS.map(c => ['HGETALL', key(ev, c)]));
   const state = {};
   COLS.forEach((c, i) => { state[c] = toMap(res[i]); });
   return state;
@@ -52,6 +58,7 @@ async function readAll(){
 /* ---- validation: nothing from the browser is stored as sent ---- */
 const text = (v, max) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 const isId = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v);
+const isEventId = v => typeof v === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(v);
 const isCents = v => Number.isInteger(v) && v > 0 && v <= 100000000;
 const iban = v => (typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 34) : '');
 
@@ -78,7 +85,6 @@ function clean(col, d){
     if (!isId(d.from) || !isId(d.to) || d.from === d.to || !isCents(d.cents)) return null;
     return {from: d.from, to: d.to, cents: d.cents};
   }
-  if (col === 'meta') return {closed: d.closed === true};
   return null;
 }
 
@@ -91,68 +97,119 @@ function codeOk(req){
   return crypto.timingSafeEqual(h(got.trim()), h(need.trim()));
 }
 
+/* Data entered before events existed lived under kasa:<collection>. Move it, once, into an
+   event of its own and hand its id to visitors who hold the code they already used for it. */
+async function claimLegacy(){
+  const [saved] = await redis([['GET', 'kasa:legacy']]);
+  if (saved){
+    const [raw] = await redis([['HGET', key(saved, 'meta'), 'settings']]);
+    const cur = parse(raw);
+    return cur ? {id: saved, name: cur.name || ''} : null;
+  }
+  const ex = await redis(COLS.map(c => ['EXISTS', 'kasa:' + c]));
+  if (!ex[0] && !ex[1]) return null;   // no people and no expenses: nothing worth keeping
+  const id = newId(12), name = 'Naujųjų vakarėlis';
+  await redis(COLS.filter((c, i) => ex[i]).map(c => ['RENAME', 'kasa:' + c, key(id, c)]));
+  const [raw] = await redis([['HGET', key(id, 'meta'), 'settings']]);
+  const cur = parse(raw) || {};
+  await redis([
+    ['HSET', key(id, 'meta'), 'settings', JSON.stringify({name, closed: cur.closed === true, at: Date.now()})],
+    ['SET', 'kasa:legacy', id],
+    ['SADD', 'kasa:events', id]
+  ]);
+  return {id, name};
+}
+
 module.exports = async function handler(req, res){
   res.setHeader('cache-control', 'no-store');
   const send = (code, body) => res.status(code).json(body);
   if (!store()) return send(503, {error: 'no_store'});
-  if (!codeOk(req)) return send(401, {error: 'code'});
 
   try {
-    if (req.method === 'GET') return send(200, await readAll());
-    if (req.method !== 'POST') return send(405, {error: 'method'});
-
+    let ev = null;
+    try { ev = new URL(req.url, 'http://x').searchParams.get('e'); } catch (_){ ev = null; }
     let b = req.body;
     if (typeof b === 'string'){ try { b = JSON.parse(b); } catch (_){ b = null; } }
+
+    /* ---- no event: home page info, or creating an event ---- */
+    if (!ev){
+      if (req.method === 'GET'){
+        const out = {needsCode: !codeOk(req)};
+        if (process.env.KASA_CODE && codeOk(req)){ const legacy = await claimLegacy(); if (legacy) out.legacy = legacy; }
+        return send(200, out);
+      }
+      if (req.method !== 'POST' || !b || b.op !== 'create') return send(400, {error: 'bad_request'});
+      if (!codeOk(req)) return send(401, {error: 'code'});
+      const name = text(b.name, 60);
+      if (!name) return send(400, {error: 'bad_data'});
+      const [count] = await redis([['SCARD', 'kasa:events']]);
+      if (count >= MAX_EVENTS) return send(409, {error: 'full'});
+      const id = newId(12);
+      await redis([
+        ['HSET', key(id, 'meta'), 'settings', JSON.stringify({name, closed: false, at: Date.now()})],
+        ['SADD', 'kasa:events', id]
+      ]);
+      return send(200, {id});
+    }
+
+    /* ---- inside one event: the link is the key ---- */
+    if (!isEventId(ev)) return send(404, {error: 'no_event'});
+    const [rawSettings] = await redis([['HGET', key(ev, 'meta'), 'settings']]);
+    const settings = parse(rawSettings);
+    if (!settings) return send(404, {error: 'no_event'});
+
+    if (req.method === 'GET') return send(200, await readAll(ev));
+    if (req.method !== 'POST') return send(405, {error: 'method'});
     if (!b || !COLS.includes(b.col)) return send(400, {error: 'bad_request'});
     const col = b.col;
     let id = null;
 
-    /* A closed ledger still takes payments, account numbers and re-opening, nothing else. */
-    if (col === 'expenses' || (col === 'people' && b.op !== 'update')){
-      const [raw] = await redis([['HGET', key('meta'), 'settings']]);
-      let meta = null;
-      try { meta = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_){ meta = null; }
-      if (meta && meta.closed === true) return send(423, {error: 'closed'});
+    /* A closed event still takes payments, account numbers and re-opening, nothing else. */
+    if (settings.closed === true && (col === 'expenses' || (col === 'people' && b.op !== 'update'))){
+      return send(423, {error: 'closed'});
     }
 
     if (b.op === 'add'){
       if (col === 'meta') return send(400, {error: 'bad_request'});
       const doc = clean(col, b.data);
       if (!doc) return send(400, {error: 'bad_data'});
-      const [count] = await redis([['HLEN', key(col)]]);
+      const [count] = await redis([['HLEN', key(ev, col)]]);
       if (count >= MAX_DOCS) return send(409, {error: 'full'});
       doc.at = Date.now();
-      id = crypto.randomBytes(9).toString('base64url');
-      await redis([['HSET', key(col), id, JSON.stringify(doc)]]);
+      id = newId(9);
+      await redis([['HSET', key(ev, col), id, JSON.stringify(doc)]]);
     } else if (b.op === 'update'){
       if (col !== 'people' || !isId(b.id) || !b.data || typeof b.data !== 'object') return send(400, {error: 'bad_request'});
-      const [raw] = await redis([['HGET', key(col), b.id]]);
-      if (!raw) return send(400, {error: 'missing'});
-      const cur = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      const [raw] = await redis([['HGET', key(ev, col), b.id]]);
+      const cur = parse(raw);
+      if (!cur) return send(400, {error: 'missing'});
       const doc = clean(col, Object.assign({}, cur, b.data));
       if (!doc) return send(400, {error: 'bad_data'});
       doc.at = cur.at;
       id = b.id;
-      await redis([['HSET', key(col), id, JSON.stringify(doc)]]);
+      await redis([['HSET', key(ev, col), id, JSON.stringify(doc)]]);
     } else if (b.op === 'set'){
-      const doc = clean(col, b.data);
-      if (!doc) return send(400, {error: 'bad_data'});
-      if (col === 'meta' && b.id === 'settings') doc.at = Date.now();
-      else if (col === 'expenses' && isId(b.id)){
-        const [raw] = await redis([['HGET', key(col), b.id]]);
-        if (!raw) return send(400, {error: 'missing'});
-        const cur = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!b.data || typeof b.data !== 'object') return send(400, {error: 'bad_data'});
+      let doc;
+      if (col === 'meta' && b.id === 'settings'){
+        doc = {name: text(b.data.name, 60) || settings.name || '', closed: b.data.closed === true, at: Date.now()};
+      } else if (col === 'expenses' && isId(b.id)){
+        doc = clean(col, b.data);
+        if (!doc) return send(400, {error: 'bad_data'});
+        const [raw] = await redis([['HGET', key(ev, col), b.id]]);
+        const cur = parse(raw);
+        if (!cur) return send(400, {error: 'missing'});
         doc.at = cur.at;
       } else return send(400, {error: 'bad_request'});
       id = b.id;
-      await redis([['HSET', key(col), id, JSON.stringify(doc)]]);
+      await redis([['HSET', key(ev, col), id, JSON.stringify(doc)]]);
     } else if (b.op === 'delete'){
       if (col === 'meta' || !isId(b.id)) return send(400, {error: 'bad_request'});
       id = b.id;
-      await redis([['HDEL', key(col), id]]);
+      await redis([['HDEL', key(ev, col), id]]);
     } else return send(400, {error: 'bad_op'});
 
-    return send(200, {id, state: await readAll()});
+    return send(200, {id, state: await readAll(ev)});
   } catch (e){
     console.error('kasa:', e && e.message);
     return send(502, {error: 'store_unavailable'});

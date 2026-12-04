@@ -120,6 +120,16 @@ h2{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:1.625re
 .me .tr-who .arr{color:var(--accent)}
 .pick{min-height:40px;padding:0 16px;border:1.5px solid var(--line);border-radius:999px;background:var(--bg);font-weight:600;font-size:.9375rem;cursor:pointer}
 .pick:hover{border-color:var(--ink)}
+.back{justify-self:start;padding:0;font-size:.9375rem}
+.home{display:grid;gap:26px}
+.newform{display:grid;gap:10px}
+.mine{display:grid}
+.mine li{border-top:1px solid var(--line)}
+.mine li:first-child{border-top:0}
+.mine a{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;color:var(--ink);
+  text-decoration:none;font-weight:700;font-size:1.0625rem;overflow-wrap:anywhere}
+.mine a span{color:var(--accent);flex:none}
+.mine a:hover{color:var(--accent)}
 .closedbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 14px;border-left-color:var(--ink);font-weight:600}
 .closer{display:grid;gap:8px;justify-items:start}
 .r-acts{display:flex;gap:10px;flex:none}
@@ -226,12 +236,14 @@ legend{margin-bottom:8px}
 <main class="wrap">
 
   <header class="top">
+    <a class="link back" id="back" href="./" hidden>← Visi renginiai</a>
     <div class="brand">
       <span class="mandarin" aria-hidden="true"></span>
-      <h1>Naujųjų kasa</h1>
+      <h1 id="title">Naujųjų kasa</h1>
     </div>
-    <p class="lede">Kaimynų vakarėlio išlaidos vienoje vietoje: kas ką pirko ir kas kam galiausiai perveda.</p>
-    <div class="sum">
+    <p class="lede" id="lede">Vakarėlio išlaidos vienoje vietoje: kas ką pirko ir kas kam galiausiai perveda.</p>
+    <button type="button" class="link back" id="share" hidden>Kopijuoti renginio nuorodą</button>
+    <div class="sum" id="sum">
       <div>
         <div class="sum-label">Iš viso išleista</div>
         <div class="sum-num" id="sum-num">0,00 €</div>
@@ -244,26 +256,34 @@ legend{margin-bottom:8px}
   <div id="notice" class="note" role="status" hidden></div>
 
   <section id="onboard" class="onboard" hidden>
-    <h2>Pradėk nuo kaimynų</h2>
+    <h2>Pradėk nuo dalyvių</h2>
     <p>Kol kas čia tuščia. Įrašyk visus, kas dalinsis išlaidas, po vieną vardą. Tada galėsi vesti išlaidas.</p>
     <form id="onb-form" class="inline" autocomplete="off">
-      <input class="inp" id="onb-name" maxlength="30" placeholder="Vardas, pvz. Rasa" aria-label="Kaimyno vardas">
+      <input class="inp" id="onb-name" maxlength="30" placeholder="Vardas, pvz. Rasa" aria-label="Dalyvio vardas">
       <button class="btn" type="submit">Pridėti</button>
     </form>
   </section>
 
-  <section id="gate" class="onboard" hidden>
-    <h2>Įvesk vakarėlio kodą</h2>
-    <p>Kodą rasi kaimynų pokalbyje. Jis saugo išlaidas ir sąskaitų numerius nuo pašalinių.</p>
-    <form id="gate-form" class="inline" autocomplete="off">
-      <input class="inp" id="gate-code" maxlength="60" placeholder="Kodas" aria-label="Vakarėlio kodas">
-      <button class="btn" type="submit">Atidaryti</button>
-    </form>
-    <div class="err" id="gate-err" role="alert" hidden>Kodas netinka. Pabandyk dar kartą.</div>
+  <section id="home" class="home" hidden>
+    <div class="onboard">
+      <h2>Naujas renginys</h2>
+      <p>Pavadink renginį ir sukurk. Gausi nuorodą, kurią nusiųsi dalyviams: kas ją turi, gali matyti ir pildyti išlaidas.</p>
+      <form id="new-form" class="newform" autocomplete="off">
+        <input class="inp" id="new-name" maxlength="60" placeholder="pvz. Naujųjų vakarėlis" aria-label="Renginio pavadinimas">
+        <input class="inp" id="new-code" maxlength="60" placeholder="Kūrimo kodas" aria-label="Kūrimo kodas" hidden>
+        <button class="btn" type="submit" id="new-submit">Sukurti renginį</button>
+      </form>
+      <div class="err" id="new-err" role="alert" hidden></div>
+    </div>
+    <div class="sec" id="mine-sec" hidden>
+      <h2>Mano renginiai</h2>
+      <ul class="mine" id="mine"></ul>
+      <p class="hint">Šį sąrašą prisimena tik šis įrenginys. Kitame įrenginyje renginį atidarysi per jo nuorodą.</p>
+    </div>
   </section>
 
   <div id="closed-bar" class="note closedbar" hidden>
-    <span>Kasa uždaryta. Išlaidų ir kaimynų keisti nebegalima, liko tik atsiskaityti.</span>
+    <span>Kasa uždaryta. Išlaidų ir dalyvių keisti nebegalima, liko tik atsiskaityti.</span>
     <button type="button" class="link w" id="reopen">Atidaryti vėl</button>
   </div>
 
@@ -348,12 +368,12 @@ legend{margin-bottom:8px}
 
       <section class="sec" aria-labelledby="h-ppl">
         <div class="sec-head">
-          <h2 id="h-ppl">Kaimynai</h2>
+          <h2 id="h-ppl">Dalyviai</h2>
           <span class="tag" data-sample hidden>Pavyzdys</span>
         </div>
         <ul class="people" id="people"></ul>
         <form id="p-form" class="inline w wc" autocomplete="off">
-          <input class="inp" id="p-name" maxlength="30" placeholder="Dar vienas vardas" aria-label="Kaimyno vardas">
+          <input class="inp" id="p-name" maxlength="30" placeholder="Dar vienas vardas" aria-label="Dalyvio vardas">
           <button class="btn" type="submit">Pridėti</button>
         </form>
       </section>
@@ -506,11 +526,30 @@ const loaded = {people:false, expenses:false, payments:false, meta:false};
 const draft = {by:null, all:true, for:new Set()};
 let db = null, canWrite = null, status = 'loading', lastSummary = '';
 let editing = null, editVal = '', ibanErr = '';
-let gateTried = false;
-let editingExp = null, pickingMe = false, memMe = '';
-/* "Who am I" is this device's own convenience, never shared. */
-function getMe(){ try { return localStorage.getItem('kasa-me') || memMe; } catch (_){ return memMe; } }
-function setMe(id){ memMe = id; try { localStorage.setItem('kasa-me', id); } catch (_){} }
+let editingExp = null, pickingMe = false, memMe = '', pageTitle = 'Naujųjų vakarėlio kasa';
+/* Inside Claude the page is one ledger. Anywhere else it is many events, one per ?e=<id> link. */
+const inClaude = !!(window.claude && typeof window.claude.use === 'function');
+const eventId = (() => {
+  if (inClaude) return null;
+  try { const v = new URLSearchParams(location.search).get('e'); return v && /^[A-Za-z0-9_-]{8,40}$/.test(v) ? v : null; }
+  catch (_){ return null; }
+})();
+/* "Who am I" and "my events" are this device's own conveniences, never shared. */
+const meKey = 'kasa-me' + (eventId ? ':' + eventId : '');
+function getMe(){ try { return localStorage.getItem(meKey) || memMe; } catch (_){ return memMe; } }
+function setMe(id){ memMe = id; try { localStorage.setItem(meKey, id); } catch (_){} }
+function getEvents(){
+  try {
+    const a = JSON.parse(localStorage.getItem('kasa-events') || '[]');
+    return Array.isArray(a) ? a.filter(x => x && typeof x.id === 'string' && typeof x.name === 'string') : [];
+  } catch (_){ return []; }
+}
+function rememberEvent(id, name){
+  const list = getEvents(), cur = list.find(x => x.id === id);
+  if (cur && cur.name === name) return;
+  const next = [{id, name, at: cur ? cur.at : Date.now()}].concat(list.filter(x => x.id !== id)).slice(0, 50);
+  try { localStorage.setItem('kasa-events', JSON.stringify(next)); } catch (_){}
+}
 const isClosed = () => state.meta.some(d => d.id === 'settings' && d.closed === true);
 
 const at = d => (typeof d.at === 'number' ? d.at : 0);
@@ -665,7 +704,7 @@ function forLabel(v, e){
   return names.length ? 'dalinasi: ' + names.join(', ') : 'visiems';
 }
 function summaryText(v, c, trs){
-  const L = ['Naujųjų vakarėlio kasa', 'Iš viso išleista: ' + eur(c.total), ''];
+  const L = [pageTitle, 'Iš viso išleista: ' + eur(c.total), ''];
   if (trs.length){
     L.push('Kas kam perveda (moka → gauna):');
     trs.forEach(t => {
@@ -687,7 +726,8 @@ function summaryText(v, c, trs){
 function render(){
   const refocus = document.activeElement && document.activeElement.id === 'iban-edit';
   const allLoaded = loaded.people && loaded.expenses && loaded.payments && loaded.meta;
-  const showData = (allLoaded || status === 'nodb' || status === 'nostore') && status !== 'needcode';
+  const home = status === 'home';
+  const showData = (allLoaded || status === 'nodb' || status === 'nostore') && !home && status !== 'notfound';
   const isEmpty = showData && state.people.length === 0;
   /* Example data only when storage cannot be reached at all; an empty ledger just asks for names. */
   const isSample = isEmpty && (status === 'nodb' || status === 'nostore');
@@ -707,8 +747,29 @@ function render(){
   $('#f-cancel').hidden = !editingExp;
   $('#cols').hidden = !showData || (isEmpty && !isSample);
   $('#onboard').hidden = !(isEmpty && !locked);
-  $('#gate').hidden = status !== 'needcode';
-  $('#gate-err').hidden = !gateTried;
+
+  /* which ledger this is */
+  const settings = state.meta.find(d => d.id === 'settings');
+  const known = eventId ? getEvents().find(x => x.id === eventId) : null;
+  const evName = (settings && typeof settings.name === 'string' && settings.name) || (known ? known.name : '');
+  if (eventId && showData && settings && settings.name) rememberEvent(eventId, settings.name);
+  pageTitle = inClaude ? 'Naujųjų vakarėlio kasa' : (eventId && evName) ? evName : 'Bendra kasa';
+  const tab = inClaude || !eventId || !evName ? pageTitle : evName + ' · Bendra kasa';
+  if (document.title !== tab) document.title = tab;
+  $('#title').textContent = inClaude ? 'Naujųjų kasa' : !eventId ? 'Bendra kasa' : evName || (status === 'notfound' ? 'Renginys nerastas' : 'Renginys');
+  $('#lede').textContent = inClaude ? 'Vakarėlio išlaidos vienoje vietoje: kas ką pirko ir kas kam galiausiai perveda.'
+    : !eventId ? 'Bendros išlaidos be skaičiuotuvo: sukurk renginį, nusiųsk nuorodą dalyviams, ir puslapis pasakys, kas kam kiek perveda.'
+    : 'Renginio išlaidos vienoje vietoje: kas ką pirko ir kas kam galiausiai perveda.';
+  $('#back').hidden = !eventId;
+  $('#share').hidden = !eventId || !showData;
+  $('#sum').hidden = home || status === 'notfound';
+  $('#home').hidden = !home;
+  if (home){
+    const evs = getEvents(), mine = $('#mine');
+    mine.replaceChildren();
+    $('#mine-sec').hidden = !evs.length;
+    evs.forEach(x => mine.append(h('li', null, h('a', {href: '?e=' + encodeURIComponent(x.id)}, x.name, h('span', {'aria-hidden':'true'}, '→')))));
+  }
   document.querySelectorAll('[data-sample]').forEach(el => { el.hidden = !isSample; });
 
   /* notice */
@@ -716,7 +777,8 @@ function render(){
   let msg = '';
   if (status === 'nodb') msg = 'Duomenų saugykla dabar nepasiekiama, todėl rodomas tik pavyzdys. Prisijunk prie Claude ir atidaryk puslapį iš naujo.';
   else if (status === 'nostore') msg = 'Serveryje dar neprijungta duomenų bazė, todėl rodomas tik pavyzdys.';
-  else if (status === 'needcode') msg = '';
+  else if (home) msg = '';
+  else if (status === 'notfound') msg = 'Tokio renginio nėra. Patikrink, ar nuoroda nukopijuota visa.';
   else if (status === 'error') msg = 'Nutrūko ryšys su duomenimis. Atidaryk puslapį iš naujo.';
   else if (status === 'slow') msg = allLoaded ? 'Nepavyksta pasiekti naujausių duomenų. Tai, ką matai, gali būti pasenę.' : 'Duomenų kol kas nepavyksta pasiekti. Bandoma toliau.';
   else if (!showData) msg = 'Kraunama…';
@@ -727,7 +789,7 @@ function render(){
   $('#sum-num').textContent = eur(c.total);
   const nP = v.people.length, nE = v.expenses.length;
   $('#sum-meta').textContent = !showData ? '' :
-    nP + ' ' + plural(nP, 'kaimynas', 'kaimynai', 'kaimynų') + ' · ' +
+    nP + ' ' + plural(nP, 'dalyvis', 'dalyviai', 'dalyvių') + ' · ' +
     nE + ' ' + plural(nE, 'išlaida', 'išlaidos', 'išlaidų') +
     (nP && c.total ? ' · vidutiniškai po ' + eur(Math.round(c.total / nP)) : '') +
     (isSample ? ' (pavyzdys)' : '');
@@ -763,7 +825,7 @@ function render(){
         const editIb = h('button', {type:'button', class:'link w'}, myIb ? 'Keisti' : 'Įrašyti');
         editIb.addEventListener('click', () => startEdit(meP));
         if (myIb) line.append(h('span', null, 'Tavo sąskaita:'), h('span', {class:'iban'}, fmtIban(myIb)), editIb);
-        else line.append(h('span', null, 'Tavo sąskaitos numeris neįrašytas, kaimynams teks klausti.'), editIb);
+        else line.append(h('span', null, 'Tavo sąskaitos numeris neįrašytas, kitiems teks klausti.'), editIb);
         meEl.append(line);
       } else {
         meEl.append(h('h2', null, 'Tau nieko pervesti nereikia'),
@@ -920,11 +982,34 @@ $('#f-all').addEventListener('change', ev => {
 $('#f-cancel').addEventListener('click', cancelExpEdit);
 twoStep($('#close-btn'), 'Tikrai uždaryti?', btn => setClosed(true, btn));
 twoStep($('#reopen'), 'Tikrai atidaryti?', btn => setClosed(false, btn));
-$('#gate-form').addEventListener('submit', ev => {
+$('#new-form').addEventListener('submit', async ev => {
   ev.preventDefault();
-  const c = $('#gate-code').value.trim();
-  if (c && db && db.setCode){ gateTried = true; db.setCode(c); }
+  if (!db || !db.create) return;
+  const nameEl = $('#new-name'), codeEl = $('#new-code'), errEl = $('#new-err'), btn = $('#new-submit');
+  const name = nameEl.value.trim().replace(/\s+/g, ' ').slice(0, 60);
+  const fail = msg => { errEl.textContent = msg; errEl.hidden = !msg; };
+  if (!name){ fail('Parašyk renginio pavadinimą.'); nameEl.focus(); return; }
+  fail(''); btn.disabled = true;
+  try {
+    const id = await db.create(name, codeEl.value.trim());
+    rememberEvent(id, name);
+    location.assign('?e=' + encodeURIComponent(id));
+  } catch (e){
+    if (e && e.code === 'needs_code'){
+      const tried = !codeEl.hidden && codeEl.value.trim() !== '';
+      codeEl.hidden = false; codeEl.focus();
+      fail(tried ? 'Kodas netinka. Pabandyk dar kartą.' : 'Renginius kurti gali tik turintys kūrimo kodą. Įvesk jį ir spausk dar kartą.');
+    } else if (e && e.code === 'quota_exceeded') fail('Pasiektas renginių limitas.');
+    else fail('Nepavyko sukurti renginio. Pabandyk dar kartą.');
+    btn.disabled = false;
+  }
 });
+$('#share').addEventListener('click', async () => {
+  const link = location.origin + location.pathname + '?e=' + encodeURIComponent(eventId);
+  try { await navigator.clipboard.writeText(link); toast('Nuoroda nukopijuota. Nusiųsk ją dalyviams.'); }
+  catch (_){ toast('Nepavyko nukopijuoti. Nukopijuok adresą iš naršyklės juostos.'); }
+});
+
 $('#jump-add').addEventListener('click', () => {
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#add').scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block:'start'});
@@ -935,7 +1020,7 @@ $('#copy').addEventListener('click', async () => {
   const box = $('#copybox');
   try {
     await navigator.clipboard.writeText(lastSummary);
-    box.hidden = true; toast('Suvestinė nukopijuota. Įklijuok į kaimynų pokalbį.');
+    box.hidden = true; toast('Suvestinė nukopijuota. Įklijuok į bendrą pokalbį.');
   } catch (_){
     box.value = lastSummary; box.hidden = false; box.focus(); box.select();
     toast('Pažymėk tekstą ir nukopijuok pats.');
@@ -945,7 +1030,8 @@ $('#copy').addEventListener('click', async () => {
 /* ---------- boot ---------- */
 /* Outside Claude (e.g. on Vercel) the same page talks to /api/kasa instead of the
    artifact database. This adapter exposes the few db calls the page uses. */
-function httpDb(url){
+function httpDb(base, ev){
+  const url = ev ? base + '?e=' + encodeURIComponent(ev) : base;
   const subs = {};
   let data = null, last = '', stopped = false, memCode = '';
   const getCode = () => { try { return localStorage.getItem('kasa-code') || memCode; } catch (_){ return memCode; } };
@@ -959,6 +1045,7 @@ function httpDb(url){
         body: body ? JSON.stringify(body) : undefined});
     } catch (_){ throw {code: 'unavailable'}; }
     if (r.status === 401) throw {code: 'needs_code'};
+    if (r.status === 404) throw {code: 'not_found'};
     if (r.status === 503) throw {code: 'no_store'};
     if (r.status === 400) throw {code: 'invalid_argument'};
     if (r.status === 409) throw {code: 'quota_exceeded'};
@@ -974,7 +1061,7 @@ function httpDb(url){
     Object.keys(subs).forEach(n => { const snap = snapOf(n); subs[n].forEach(f => f(snap)); });
   }
   function fail(e){
-    if (e.code === 'needs_code'){ status = 'needcode'; render(); }   /* always re-render: shows "wrong code" */
+    if (e.code === 'not_found'){ stopped = true; setStatus('notfound'); }
     else if (e.code === 'no_store'){ stopped = true; setStatus('nostore'); }
     else setStatus('slow');
   }
@@ -984,7 +1071,7 @@ function httpDb(url){
   }
   async function write(body){
     try { const out = await call('POST', body); accept(out.state); return out; }
-    catch (e){ if (e.code === 'needs_code' || e.code === 'no_store') fail(e); throw e; }
+    catch (e){ if (e.code === 'not_found' || e.code === 'no_store') fail(e); throw e; }
   }
   return {
     collection: n => ({
@@ -996,11 +1083,21 @@ function httpDb(url){
       set: d => write({op: 'set', col: p[0], id: p[1], data: d}),
       update: d => write({op: 'update', col: p[0], id: p[1], data: d})
     }; },
-    setCode(c){ memCode = c; try { localStorage.setItem('kasa-code', c); } catch (_){} refresh(); },
+    /* Home page: nothing to load but the server may hand back the event that predates links. */
+    async home(){
+      try {
+        const r = await call('GET');
+        if (r && r.legacy && typeof r.legacy.id === 'string'){ rememberEvent(r.legacy.id, r.legacy.name || 'Renginys'); render(); }
+      } catch (e){ if (e.code === 'no_store') setStatus('nostore'); }
+    },
+    async create(name, code){
+      if (code){ memCode = code; try { localStorage.setItem('kasa-code', code); } catch (_){} }
+      return (await call('POST', {op: 'create', name})).id;
+    },
     start(){
       refresh();
-      setInterval(() => { if (!document.hidden && status !== 'needcode') refresh(); }, 8000);
-      document.addEventListener('visibilitychange', () => { if (!document.hidden && status !== 'needcode') refresh(); });
+      setInterval(() => { if (!document.hidden) refresh(); }, 8000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
     }
   };
 }
@@ -1011,7 +1108,7 @@ function subscribe(slow){
       state[n] = snap.docs.map(d => Object.assign({id: d.id}, d.data())).filter(VALID[n]);
       loaded[n] = true;
       if (!snap.metadata || !snap.metadata.fromCache) fresh[n] = true;
-      if (names.every(k => fresh[k])){ clearTimeout(slow); if (status !== 'error' && status !== 'needcode') status = 'ready'; }
+      if (names.every(k => fresh[k])){ clearTimeout(slow); if (status !== 'error') status = 'ready'; }
       render();
     }, () => { clearTimeout(slow); status = 'error'; render(); });
   });
@@ -1019,7 +1116,8 @@ function subscribe(slow){
 async function connect(){
   const cl = window.claude;
   if (!cl || typeof cl.use !== 'function'){
-    db = httpDb('/api/kasa'); canWrite = true;
+    db = httpDb('/api/kasa', eventId); canWrite = true;
+    if (!eventId){ status = 'home'; render(); db.home(); return; }
     subscribe(0); db.start();
     return;
   }
