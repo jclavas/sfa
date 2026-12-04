@@ -229,7 +229,7 @@ legend{margin-bottom:8px}
 
   <section id="onboard" class="onboard" hidden>
     <h2>Pradėk nuo kaimynų</h2>
-    <p>Įrašyk visus, kas dalinsis išlaidas, po vieną vardą. Žemiau kol kas rodomas pavyzdys, jis dings pridėjus pirmą žmogų.</p>
+    <p>Kol kas čia tuščia. Įrašyk visus, kas dalinsis išlaidas, po vieną vardą. Tada galėsi vesti išlaidas.</p>
     <form id="onb-form" class="inline" autocomplete="off">
       <input class="inp" id="onb-name" maxlength="30" placeholder="Vardas, pvz. Rasa" aria-label="Kaimyno vardas">
       <button class="btn" type="submit">Pridėti</button>
@@ -600,14 +600,16 @@ function render(){
   const refocus = document.activeElement && document.activeElement.id === 'iban-edit';
   const allLoaded = loaded.people && loaded.expenses && loaded.payments;
   const showData = (allLoaded || status === 'nodb' || status === 'nostore') && status !== 'needcode';
-  const isSample = showData && state.people.length === 0;
+  const isEmpty = showData && state.people.length === 0;
+  /* Example data only when storage cannot be reached at all; an empty ledger just asks for names. */
+  const isSample = isEmpty && (status === 'nodb' || status === 'nostore');
   const locked = canWrite === false || status === 'nodb' || status === 'nostore' || status === 'error' || !db;
   const v = isSample ? SAMPLE : sortedState();
   const c = compute(v), trs = settle(c.bal);
 
   document.body.classList.toggle('nowrite', locked || isSample || !showData);
-  $('#cols').hidden = !showData;
-  $('#onboard').hidden = !(isSample && !locked);
+  $('#cols').hidden = !showData || (isEmpty && !isSample);
+  $('#onboard').hidden = !(isEmpty && !locked);
   $('#gate').hidden = status !== 'needcode';
   $('#gate-err').hidden = !gateTried;
   document.querySelectorAll('[data-sample]').forEach(el => { el.hidden = !isSample; });
@@ -621,7 +623,7 @@ function render(){
   else if (status === 'error') msg = 'Nutrūko ryšys su duomenimis. Atidaryk puslapį iš naujo.';
   else if (status === 'slow') msg = allLoaded ? 'Nepavyksta pasiekti naujausių duomenų. Tai, ką matai, gali būti pasenę.' : 'Duomenų kol kas nepavyksta pasiekti. Bandoma toliau.';
   else if (!showData) msg = 'Kraunama…';
-  else if (canWrite === false) msg = isSample ? 'Kol kas nieko neįrašyta. Žemiau rodomas pavyzdys.' : 'Tu gali tik peržiūrėti. Išlaidas įrašo puslapio savininkas.';
+  else if (canWrite === false) msg = isEmpty ? 'Kol kas nieko neįrašyta.' : 'Tu gali tik peržiūrėti. Išlaidas įrašo puslapio savininkas.';
   note.textContent = msg; note.hidden = !msg;
 
   /* header */
