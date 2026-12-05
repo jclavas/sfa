@@ -130,6 +130,7 @@ h2{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:1.625re
   text-decoration:none;font-weight:700;font-size:1.0625rem;overflow-wrap:anywhere}
 .mine a span{color:var(--accent);flex:none}
 .mine a:hover{color:var(--accent)}
+.nopass{display:grid;gap:10px;font-weight:600}
 .closedbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 14px;border-left-color:var(--ink);font-weight:600}
 .closer{display:grid;gap:8px;justify-items:start}
 .r-acts{display:flex;gap:10px;flex:none}
@@ -267,9 +268,10 @@ legend{margin-bottom:8px}
   <section id="home" class="home" hidden>
     <div class="onboard">
       <h2>Naujas renginys</h2>
-      <p>Pavadink renginį ir sukurk, registruotis nereikia. Gausi nuorodą, kurią nusiųsi dalyviams: kas ją turi, gali matyti ir pildyti išlaidas.</p>
+      <p>Pavadink renginį ir sugalvok jam slaptažodį, registruotis nereikia. Dalyviams nusiųsi nuorodą ir slaptažodį: su jais jie galės matyti ir pildyti išlaidas.</p>
       <form id="new-form" class="newform" autocomplete="off">
         <input class="inp" id="new-name" maxlength="60" placeholder="pvz. Naujųjų vakarėlis" aria-label="Renginio pavadinimas">
+        <input class="inp" id="new-pass" maxlength="60" placeholder="Renginio slaptažodis (bent 4 simboliai)" aria-label="Renginio slaptažodis" autocapitalize="off" spellcheck="false">
         <button class="btn" type="submit" id="new-submit">Sukurti renginį</button>
       </form>
       <div class="err" id="new-err" role="alert" hidden></div>
@@ -280,6 +282,25 @@ legend{margin-bottom:8px}
       <p class="hint">Šį sąrašą prisimena tik šis įrenginys. Kitame įrenginyje renginį atidarysi per jo nuorodą.</p>
     </div>
   </section>
+
+  <section id="gate" class="onboard" hidden>
+    <h2>Įvesk renginio slaptažodį</h2>
+    <p>Slaptažodį žino renginio kūrėjas. Įvedus vieną kartą, šis įrenginys jį prisimins.</p>
+    <form id="gate-form" class="inline" autocomplete="off">
+      <input class="inp" id="gate-pass" maxlength="60" placeholder="Slaptažodis" aria-label="Renginio slaptažodis" autocapitalize="off" spellcheck="false">
+      <button class="btn" type="submit" id="gate-submit">Atidaryti</button>
+    </form>
+    <div class="err" id="gate-err" role="alert" hidden></div>
+  </section>
+
+  <div id="nopass" class="note nopass" hidden>
+    <span>Šis renginys dar be slaptažodžio: jį atidarys kiekvienas, kas turi nuorodą.</span>
+    <form id="setpass-form" class="inline" autocomplete="off">
+      <input class="inp" id="setpass" maxlength="60" placeholder="Naujas slaptažodis" aria-label="Naujas renginio slaptažodis" autocapitalize="off" spellcheck="false">
+      <button class="btn" type="submit" id="setpass-submit">Nustatyti</button>
+    </form>
+    <div class="err" id="setpass-err" role="alert" hidden></div>
+  </div>
 
   <div id="closed-bar" class="note closedbar" hidden>
     <span>Kasa uždaryta. Išlaidų ir dalyvių keisti nebegalima, liko tik atsiskaityti.</span>
@@ -566,7 +587,7 @@ function writeFailed(e){
   if (code === 'invalid_argument' && canWrite !== true){
     canWrite = false; render();
     toast('Čia gali tik peržiūrėti. Įrašus veda puslapio savininkas.');
-  } else if (code === 'needs_code'){ /* the code card is already showing */ }
+  } else if (code === 'needs_pass'){ /* the password card is already showing */ }
   else if (code === 'closed') toast('Kasa uždaryta. Išlaidų keisti nebegalima.');
   else if (code === 'quota_exceeded') toast('Saugykla pilna. Ištrink nereikalingus įrašus.');
   else if (code === 'revoked' || code === 'not_granted') toast('Prieiga prie duomenų nutrūko. Atidaryk puslapį iš naujo.');
@@ -726,7 +747,7 @@ function render(){
   const refocus = document.activeElement && document.activeElement.id === 'iban-edit';
   const allLoaded = loaded.people && loaded.expenses && loaded.payments && loaded.meta;
   const home = status === 'home';
-  const showData = (allLoaded || status === 'nodb' || status === 'nostore') && !home && status !== 'notfound';
+  const showData = (allLoaded || status === 'nodb' || status === 'nostore') && !home && status !== 'notfound' && status !== 'needpass';
   const isEmpty = showData && state.people.length === 0;
   /* Example data only when storage cannot be reached at all; an empty ledger just asks for names. */
   const isSample = isEmpty && (status === 'nodb' || status === 'nostore');
@@ -761,8 +782,10 @@ function render(){
     : 'Renginio išlaidos vienoje vietoje: kas ką pirko ir kas kam galiausiai perveda.';
   $('#back').hidden = !eventId;
   $('#share').hidden = !eventId || !showData;
-  $('#sum').hidden = home || status === 'notfound';
+  $('#sum').hidden = home || status === 'notfound' || status === 'needpass';
   $('#home').hidden = !home;
+  $('#gate').hidden = status !== 'needpass';
+  $('#nopass').hidden = !(eventId && showData && !locked && settings && settings.hasPass === false);
   if (home){
     const evs = getEvents(), mine = $('#mine');
     mine.replaceChildren();
@@ -776,7 +799,7 @@ function render(){
   let msg = '';
   if (status === 'nodb') msg = 'Duomenų saugykla dabar nepasiekiama, todėl rodomas tik pavyzdys. Prisijunk prie Claude ir atidaryk puslapį iš naujo.';
   else if (status === 'nostore') msg = 'Serveryje dar neprijungta duomenų bazė, todėl rodomas tik pavyzdys.';
-  else if (home) msg = '';
+  else if (home || status === 'needpass') msg = '';
   else if (status === 'notfound') msg = 'Tokio renginio nėra. Patikrink, ar nuoroda nukopijuota visa.';
   else if (status === 'error') msg = 'Nutrūko ryšys su duomenimis. Atidaryk puslapį iš naujo.';
   else if (status === 'slow') msg = allLoaded ? 'Nepavyksta pasiekti naujausių duomenų. Tai, ką matai, gali būti pasenę.' : 'Duomenų kol kas nepavyksta pasiekti. Bandoma toliau.';
@@ -984,13 +1007,15 @@ twoStep($('#reopen'), 'Tikrai atidaryti?', btn => setClosed(false, btn));
 $('#new-form').addEventListener('submit', async ev => {
   ev.preventDefault();
   if (!db || !db.create) return;
-  const nameEl = $('#new-name'), errEl = $('#new-err'), btn = $('#new-submit');
+  const nameEl = $('#new-name'), passEl = $('#new-pass'), errEl = $('#new-err'), btn = $('#new-submit');
   const name = nameEl.value.trim().replace(/\s+/g, ' ').slice(0, 60);
   const fail = msg => { errEl.textContent = msg; errEl.hidden = !msg; };
+  const pass = passEl.value.trim();
   if (!name){ fail('Parašyk renginio pavadinimą.'); nameEl.focus(); return; }
+  if (pass.length < 4){ fail('Sugalvok slaptažodį iš bent 4 simbolių.'); passEl.focus(); return; }
   fail(''); btn.disabled = true;
   try {
-    const id = await db.create(name);
+    const id = await db.create(name, pass);
     rememberEvent(id, name);
     location.assign('?e=' + encodeURIComponent(id));
   } catch (e){
@@ -1000,9 +1025,36 @@ $('#new-form').addEventListener('submit', async ev => {
     btn.disabled = false;
   }
 });
+$('#gate-form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (!db || !db.open) return;
+  const el = $('#gate-pass'), err = $('#gate-err'), btn = $('#gate-submit');
+  const pass = el.value.trim();
+  if (!pass){ el.focus(); return; }
+  btn.disabled = true; err.hidden = true;
+  try { await db.open(pass); el.value = ''; }
+  catch (e){
+    const code = e && e.code;
+    err.textContent = code === 'needs_pass' ? 'Slaptažodis netinka. Pabandyk dar kartą.'
+      : code === 'slow_down' ? 'Per daug bandymų. Pabandyk po 10 minučių.'
+      : 'Nepavyko patikrinti. Pabandyk dar kartą.';
+    err.hidden = false; el.focus(); el.select();
+  } finally { btn.disabled = false; }
+});
+$('#setpass-form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (!db || !db.setPass) return;
+  const el = $('#setpass'), err = $('#setpass-err'), btn = $('#setpass-submit');
+  const pass = el.value.trim();
+  if (pass.length < 4){ err.textContent = 'Slaptažodis turi būti bent 4 simbolių.'; err.hidden = false; el.focus(); return; }
+  btn.disabled = true; err.hidden = true;
+  try { await db.setPass(pass); el.value = ''; toast('Slaptažodis nustatytas. Nusiųsk jį dalyviams.'); }
+  catch (_){ err.textContent = 'Nepavyko nustatyti. Pabandyk dar kartą.'; err.hidden = false; }
+  finally { btn.disabled = false; }
+});
 $('#share').addEventListener('click', async () => {
   const link = location.origin + location.pathname + '?e=' + encodeURIComponent(eventId);
-  try { await navigator.clipboard.writeText(link); toast('Nuoroda nukopijuota. Nusiųsk ją dalyviams.'); }
+  try { await navigator.clipboard.writeText(link); toast('Nuoroda nukopijuota. Slaptažodį dalyviams nusiųsk atskirai.'); }
   catch (_){ toast('Nepavyko nukopijuoti. Nukopijuok adresą iš naršyklės juostos.'); }
 });
 
@@ -1029,7 +1081,10 @@ $('#copy').addEventListener('click', async () => {
 function httpDb(base, ev){
   const url = ev ? base + '?e=' + encodeURIComponent(ev) : base;
   const subs = {};
-  let data = null, last = '', stopped = false, memCode = '';
+  let data = null, last = '', stopped = false, memCode = '', memTok = '';
+  const tokKey = id => 'kasa-tok:' + id;
+  const getTok = () => { if (!ev) return ''; try { return localStorage.getItem(tokKey(ev)) || memTok; } catch (_){ return memTok; } };
+  const keepTok = (id, tok) => { if (id === ev) memTok = tok; try { localStorage.setItem(tokKey(id), tok); } catch (_){} };
   const getCode = () => { try { return localStorage.getItem('kasa-code') || memCode; } catch (_){ return memCode; } };
   const setStatus = s => { if (status !== s){ status = s; render(); } };
   const snapOf = n => { const m = (data && data[n]) || {}; return {docs: Object.keys(m).map(id => ({id, data: () => m[id]})), metadata: {fromCache: false}}; };
@@ -1037,10 +1092,10 @@ function httpDb(base, ev){
     let r;
     try {
       r = await fetch(url, {method, cache: 'no-store',
-        headers: Object.assign({'x-kasa-code': encodeURIComponent(getCode())}, body ? {'content-type': 'application/json'} : {}),
+        headers: Object.assign({'x-kasa-code': encodeURIComponent(getCode()), 'x-kasa-token': getTok()}, body ? {'content-type': 'application/json'} : {}),
         body: body ? JSON.stringify(body) : undefined});
     } catch (_){ throw {code: 'unavailable'}; }
-    if (r.status === 401) throw {code: 'needs_code'};
+    if (r.status === 401) throw {code: 'needs_pass'};
     if (r.status === 404) throw {code: 'not_found'};
     if (r.status === 503) throw {code: 'no_store'};
     if (r.status === 400) throw {code: 'invalid_argument'};
@@ -1058,7 +1113,8 @@ function httpDb(base, ev){
     Object.keys(subs).forEach(n => { const snap = snapOf(n); subs[n].forEach(f => f(snap)); });
   }
   function fail(e){
-    if (e.code === 'not_found'){ stopped = true; setStatus('notfound'); }
+    if (e.code === 'needs_pass') setStatus('needpass');
+    else if (e.code === 'not_found'){ stopped = true; setStatus('notfound'); }
     else if (e.code === 'no_store'){ stopped = true; setStatus('nostore'); }
     else setStatus('slow');
   }
@@ -1068,7 +1124,7 @@ function httpDb(base, ev){
   }
   async function write(body){
     try { const out = await call('POST', body); accept(out.state); return out; }
-    catch (e){ if (e.code === 'not_found' || e.code === 'no_store') fail(e); throw e; }
+    catch (e){ if (e.code === 'needs_pass' || e.code === 'not_found' || e.code === 'no_store') fail(e); throw e; }
   }
   return {
     collection: n => ({
@@ -1087,11 +1143,26 @@ function httpDb(base, ev){
         if (r && r.legacy && typeof r.legacy.id === 'string'){ rememberEvent(r.legacy.id, r.legacy.name || 'Renginys'); render(); }
       } catch (e){ if (e.code === 'no_store') setStatus('nostore'); }
     },
-    async create(name){ return (await call('POST', {op: 'create', name})).id; },
+    async create(name, pass){
+      const out = await call('POST', {op: 'create', name, pass});
+      if (out.token) keepTok(out.id, out.token);
+      return out.id;
+    },
+    /* Trade the event's password for a session token, then load. */
+    async open(pass){
+      const out = await call('POST', {op: 'open', pass});
+      keepTok(ev, out.token || '');
+      await refresh();
+    },
+    async setPass(pass){
+      const out = await call('POST', {op: 'setpass', pass});
+      keepTok(ev, out.token || '');
+      last = ''; await refresh();
+    },
     start(){
       refresh();
-      setInterval(() => { if (!document.hidden) refresh(); }, 8000);
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+      setInterval(() => { if (!document.hidden && status !== 'needpass') refresh(); }, 8000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && status !== 'needpass') refresh(); });
     }
   };
 }

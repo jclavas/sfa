@@ -1,8 +1,12 @@
 // Shared ledger API for the expense-splitting page (Vercel serverless function).
-// Every event has its own unguessable id; whoever has the link can read and write it.
+// Every event has its own unguessable id and its own password, chosen by whoever creates it.
+// Reading or writing an event needs the session token that the password unlocks.
 //
 //   GET  /api/kasa                               -> { legacy? }              (home page)
-//   POST /api/kasa        {op:"create",name}     -> { id }                   (open to anyone, rate-limited)
+//   POST /api/kasa        {op:"create",name,pass} -> { id, token }           (open to anyone, rate-limited)
+//   POST /api/kasa?e=ID   {op:"open",pass}       -> { token }                (rate-limited per event and address)
+//   POST /api/kasa?e=ID   {op:"setpass",pass}    -> { token }                (for an event that has none yet, or to change it)
+//   Everything below needs the token in x-kasa-token, unless the event has no password.
 //   GET  /api/kasa?e=ID                          -> { people, expenses, payments, meta }
 //   POST /api/kasa?e=ID   {op:"add",col,data}    -> { id, state }
 //   POST /api/kasa?e=ID   {op:"update",col:"people",id,data}        (merge)
@@ -21,7 +25,24 @@ const COLS = ['people', 'expenses', 'payments', 'meta'];
 const MAX_DOCS = 300;      // per collection, per event
 const MAX_EVENTS = 2000;   // per deployment
 const CREATES_PER_HOUR = 20;   // per visitor address, so one script cannot fill the store
+const OPENS_PER_10_MIN = 10;   // password attempts per event and visitor address
 const key = (ev, col) => 'kasa:e:' + ev + ':' + col;
+const passKey = ev => 'kasa:e:' + ev + ':pass';
+
+/* Passwords are kept only as a salted scrypt hash. The session token is derived from that hash,
+   so checking it on every request is cheap and changing the password signs everyone out. */
+const cleanPass = v => { const s = typeof v === 'string' ? v.trim() : ''; return s.length >= 4 && s.length <= 60 ? s : null; };
+const hashPass = (pass, salt) => crypto.scryptSync(pass, salt, 32).toString('base64url');
+const tokenOf = rec => crypto.createHmac('sha256', rec.hash).update('kasa-session').digest('base64url');
+const newPassRecord = pass => { const salt = crypto.randomBytes(16).toString('base64url'); return {salt, hash: hashPass(pass, salt)}; };
+function same(a, b){
+  const h = s => crypto.createHash('sha256').update(String(s)).digest();
+  return crypto.timingSafeEqual(h(a), h(b));
+}
+function visitor(req){
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+  return crypto.createHash('sha256').update(ip).digest('base64url').slice(0, 16);
+}
 const newId = bytes => crypto.randomBytes(bytes).toString('base64url');
 
 function store(){
@@ -141,31 +162,51 @@ module.exports = async function handler(req, res){
         return send(200, out);
       }
       if (req.method !== 'POST' || !b || b.op !== 'create') return send(400, {error: 'bad_request'});
-      const name = text(b.name, 60);
-      if (!name) return send(400, {error: 'bad_data'});
-      const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
-      const bucket = 'kasa:rl:' + crypto.createHash('sha256').update(ip).digest('base64url').slice(0, 16)
-                   + ':' + Math.floor(Date.now() / 3600000);
+      const name = text(b.name, 60), pass = cleanPass(b.pass);
+      if (!name || !pass) return send(400, {error: 'bad_data'});
+      const bucket = 'kasa:rl:' + visitor(req) + ':' + Math.floor(Date.now() / 3600000);
       const [made] = await redis([['INCR', bucket], ['EXPIRE', bucket, 3700]]);
       if (made > CREATES_PER_HOUR) return send(429, {error: 'slow_down'});
       const [count] = await redis([['SCARD', 'kasa:events']]);
       if (count >= MAX_EVENTS) return send(409, {error: 'full'});
-      const id = newId(12);
+      const id = newId(12), rec = newPassRecord(pass);
       await redis([
         ['HSET', key(id, 'meta'), 'settings', JSON.stringify({name, closed: false, at: Date.now()})],
+        ['SET', passKey(id), JSON.stringify(rec)],
         ['SADD', 'kasa:events', id]
       ]);
-      return send(200, {id});
+      return send(200, {id, token: tokenOf(rec)});
     }
 
-    /* ---- inside one event: the link is the key ---- */
+    /* ---- inside one event ---- */
     if (!isEventId(ev)) return send(404, {error: 'no_event'});
-    const [rawSettings] = await redis([['HGET', key(ev, 'meta'), 'settings']]);
+    const [rawSettings, rawPass] = await redis([['HGET', key(ev, 'meta'), 'settings'], ['GET', passKey(ev)]]);
     const settings = parse(rawSettings);
     if (!settings) return send(404, {error: 'no_event'});
+    const rec = parse(rawPass);   // null: an event from before passwords, open to whoever has the link
+    const hasPass = !!(rec && rec.salt && rec.hash);
+    const read = async () => { const st = await readAll(ev); if (st.meta.settings) st.meta.settings.hasPass = hasPass; return st; };
 
-    if (req.method === 'GET') return send(200, await readAll(ev));
+    if (req.method === 'POST' && b && b.op === 'open'){
+      if (!hasPass) return send(200, {token: ''});
+      const bucket = 'kasa:rl:open:' + ev + ':' + visitor(req) + ':' + Math.floor(Date.now() / 600000);
+      const [tries] = await redis([['INCR', bucket], ['EXPIRE', bucket, 700]]);
+      if (tries > OPENS_PER_10_MIN) return send(429, {error: 'slow_down'});
+      const pass = typeof b.pass === 'string' ? b.pass.trim().slice(0, 60) : '';
+      if (!pass || !same(hashPass(pass, rec.salt), rec.hash)) return send(401, {error: 'pass'});
+      return send(200, {token: tokenOf(rec)});
+    }
+    if (hasPass && !same(req.headers['x-kasa-token'] || '', tokenOf(rec))) return send(401, {error: 'pass'});
+
+    if (req.method === 'GET') return send(200, await read());
     if (req.method !== 'POST') return send(405, {error: 'method'});
+    if (b && b.op === 'setpass'){
+      const pass = cleanPass(b.pass);
+      if (!pass) return send(400, {error: 'bad_data'});
+      const next = newPassRecord(pass);
+      await redis([['SET', passKey(ev), JSON.stringify(next)]]);
+      return send(200, {token: tokenOf(next)});
+    }
     if (!b || !COLS.includes(b.col)) return send(400, {error: 'bad_request'});
     const col = b.col;
     let id = null;
@@ -215,7 +256,7 @@ module.exports = async function handler(req, res){
       await redis([['HDEL', key(ev, col), id]]);
     } else return send(400, {error: 'bad_op'});
 
-    return send(200, {id, state: await readAll(ev)});
+    return send(200, {id, state: await read()});
   } catch (e){
     console.error('kasa:', e && e.message);
     return send(502, {error: 'store_unavailable'});
