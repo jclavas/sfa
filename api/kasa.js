@@ -1,8 +1,8 @@
 // Shared ledger API for the expense-splitting page (Vercel serverless function).
 // Every event has its own unguessable id; whoever has the link can read and write it.
 //
-//   GET  /api/kasa                               -> { needsCode, legacy? }   (home page)
-//   POST /api/kasa        {op:"create",name}     -> { id }                   (needs KASA_CODE if set)
+//   GET  /api/kasa                               -> { legacy? }              (home page)
+//   POST /api/kasa        {op:"create",name}     -> { id }                   (open to anyone, rate-limited)
 //   GET  /api/kasa?e=ID                          -> { people, expenses, payments, meta }
 //   POST /api/kasa?e=ID   {op:"add",col,data}    -> { id, state }
 //   POST /api/kasa?e=ID   {op:"update",col:"people",id,data}        (merge)
@@ -12,13 +12,15 @@
 //
 // Storage: Upstash Redis over REST, one hash per event and collection. The env vars are
 // the ones Vercel injects when an Upstash Redis store is connected to the project.
-// Optional KASA_CODE: when set, only requests carrying it in x-kasa-code may create events.
+// KASA_CODE is only the code that protected the single ledger before events existed: a visitor
+// who still holds it is handed that old ledger as an event. Nothing else needs a code.
 
 const crypto = require('crypto');
 
 const COLS = ['people', 'expenses', 'payments', 'meta'];
 const MAX_DOCS = 300;      // per collection, per event
 const MAX_EVENTS = 2000;   // per deployment
+const CREATES_PER_HOUR = 20;   // per visitor address, so one script cannot fill the store
 const key = (ev, col) => 'kasa:e:' + ev + ':' + col;
 const newId = bytes => crypto.randomBytes(bytes).toString('base64url');
 
@@ -134,14 +136,18 @@ module.exports = async function handler(req, res){
     /* ---- no event: home page info, or creating an event ---- */
     if (!ev){
       if (req.method === 'GET'){
-        const out = {needsCode: !codeOk(req)};
+        const out = {};
         if (process.env.KASA_CODE && codeOk(req)){ const legacy = await claimLegacy(); if (legacy) out.legacy = legacy; }
         return send(200, out);
       }
       if (req.method !== 'POST' || !b || b.op !== 'create') return send(400, {error: 'bad_request'});
-      if (!codeOk(req)) return send(401, {error: 'code'});
       const name = text(b.name, 60);
       if (!name) return send(400, {error: 'bad_data'});
+      const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+      const bucket = 'kasa:rl:' + crypto.createHash('sha256').update(ip).digest('base64url').slice(0, 16)
+                   + ':' + Math.floor(Date.now() / 3600000);
+      const [made] = await redis([['INCR', bucket], ['EXPIRE', bucket, 3700]]);
+      if (made > CREATES_PER_HOUR) return send(429, {error: 'slow_down'});
       const [count] = await redis([['SCARD', 'kasa:events']]);
       if (count >= MAX_EVENTS) return send(409, {error: 'full'});
       const id = newId(12);

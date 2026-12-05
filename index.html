@@ -267,10 +267,9 @@ legend{margin-bottom:8px}
   <section id="home" class="home" hidden>
     <div class="onboard">
       <h2>Naujas renginys</h2>
-      <p>Pavadink renginį ir sukurk. Gausi nuorodą, kurią nusiųsi dalyviams: kas ją turi, gali matyti ir pildyti išlaidas.</p>
+      <p>Pavadink renginį ir sukurk, registruotis nereikia. Gausi nuorodą, kurią nusiųsi dalyviams: kas ją turi, gali matyti ir pildyti išlaidas.</p>
       <form id="new-form" class="newform" autocomplete="off">
         <input class="inp" id="new-name" maxlength="60" placeholder="pvz. Naujųjų vakarėlis" aria-label="Renginio pavadinimas">
-        <input class="inp" id="new-code" maxlength="60" placeholder="Kūrimo kodas" aria-label="Kūrimo kodas" hidden>
         <button class="btn" type="submit" id="new-submit">Sukurti renginį</button>
       </form>
       <div class="err" id="new-err" role="alert" hidden></div>
@@ -985,21 +984,18 @@ twoStep($('#reopen'), 'Tikrai atidaryti?', btn => setClosed(false, btn));
 $('#new-form').addEventListener('submit', async ev => {
   ev.preventDefault();
   if (!db || !db.create) return;
-  const nameEl = $('#new-name'), codeEl = $('#new-code'), errEl = $('#new-err'), btn = $('#new-submit');
+  const nameEl = $('#new-name'), errEl = $('#new-err'), btn = $('#new-submit');
   const name = nameEl.value.trim().replace(/\s+/g, ' ').slice(0, 60);
   const fail = msg => { errEl.textContent = msg; errEl.hidden = !msg; };
   if (!name){ fail('Parašyk renginio pavadinimą.'); nameEl.focus(); return; }
   fail(''); btn.disabled = true;
   try {
-    const id = await db.create(name, codeEl.value.trim());
+    const id = await db.create(name);
     rememberEvent(id, name);
     location.assign('?e=' + encodeURIComponent(id));
   } catch (e){
-    if (e && e.code === 'needs_code'){
-      const tried = !codeEl.hidden && codeEl.value.trim() !== '';
-      codeEl.hidden = false; codeEl.focus();
-      fail(tried ? 'Kodas netinka. Pabandyk dar kartą.' : 'Renginius kurti gali tik turintys kūrimo kodą. Įvesk jį ir spausk dar kartą.');
-    } else if (e && e.code === 'quota_exceeded') fail('Pasiektas renginių limitas.');
+    if (e && e.code === 'slow_down') fail('Per daug renginių per trumpą laiką. Pabandyk po valandos.');
+    else if (e && e.code === 'quota_exceeded') fail('Pasiektas renginių limitas.');
     else fail('Nepavyko sukurti renginio. Pabandyk dar kartą.');
     btn.disabled = false;
   }
@@ -1049,6 +1045,7 @@ function httpDb(base, ev){
     if (r.status === 503) throw {code: 'no_store'};
     if (r.status === 400) throw {code: 'invalid_argument'};
     if (r.status === 409) throw {code: 'quota_exceeded'};
+    if (r.status === 429) throw {code: 'slow_down'};
     if (r.status === 423){ refresh(); throw {code: 'closed'}; }
     if (!r.ok) throw {code: 'unavailable'};
     try { return await r.json(); } catch (_){ throw {code: 'unavailable'}; }
@@ -1090,10 +1087,7 @@ function httpDb(base, ev){
         if (r && r.legacy && typeof r.legacy.id === 'string'){ rememberEvent(r.legacy.id, r.legacy.name || 'Renginys'); render(); }
       } catch (e){ if (e.code === 'no_store') setStatus('nostore'); }
     },
-    async create(name, code){
-      if (code){ memCode = code; try { localStorage.setItem('kasa-code', code); } catch (_){} }
-      return (await call('POST', {op: 'create', name})).id;
-    },
+    async create(name){ return (await call('POST', {op: 'create', name})).id; },
     start(){
       refresh();
       setInterval(() => { if (!document.hidden) refresh(); }, 8000);
